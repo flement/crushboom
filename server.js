@@ -58,7 +58,7 @@ createServer(async (req, res) => {
 			return await og(req, res)
 		}
 
-		if (url.pathname === '/' && (url.searchParams.has('m') || url.searchParams.has('a'))) {
+		if (url.pathname === '/' && ['l', 'm', 'a'].some((key) => url.searchParams.has(key))) {
 			const response = await page(new Request(url))
 			res.writeHead(response.status, Object.fromEntries(response.headers))
 			return res.end(Buffer.from(await response.arrayBuffer()))

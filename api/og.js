@@ -1,6 +1,7 @@
 import satori from 'satori'
 import { Resvg } from '@resvg/resvg-js'
 import { buildCard } from './card.js'
+import { unpackLetter } from '../src/scripts/link.js'
 
 let fontsPromise
 
@@ -50,11 +51,13 @@ const clamp = (value, length) =>
 export default async function handler(req, res) {
 	try {
 		const url = new URL(req.url, originFrom(req))
-		const message = clamp(decode(url.searchParams.get('m')), 300)
-		const author = clamp(decode(url.searchParams.get('a')), 50)
+		const author = clamp(
+			unpackLetter(url.searchParams.get('l'))?.author ?? decode(url.searchParams.get('a')),
+			50,
+		)
 		const fonts = await loadFonts(originFrom(req))
 
-		const svg = await satori(buildCard({ message, author }), {
+		const svg = await satori(buildCard({ author }), {
 			width: 1200,
 			height: 630,
 			fonts,

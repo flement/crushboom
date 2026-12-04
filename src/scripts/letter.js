@@ -2,6 +2,7 @@ import gsap from 'gsap'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import wordWrapper from 'word-wrapper'
 import { toggleHoverCursor } from './cursor.js'
+import { packLetter, unpackLetter } from './link.js'
 import { play } from './sound.js'
 
 // Same aspect as the card mesh cut from the envelope.
@@ -9,7 +10,7 @@ const WIDTH = 1000 * 1.538869258
 const HEIGHT = 1000
 const FONT_SIZE = 64
 
-// Letter customisation, shared through the link (?b=&d=) so the crush sees the same letter.
+// Letter customisation, shared through the link so the crush sees the same letter.
 export const themes = {
 	white: { bg: '#ffffff', ink: [0, 0, 0], accent: [255, 50, 50], envelope: '#ffffff' },
 	cream: { bg: '#fbf0de', ink: [74, 42, 28], accent: [222, 70, 50], envelope: '#ffe2bd' },
@@ -20,14 +21,21 @@ export const themes = {
 const designs = ['plain', 'frame', 'hearts', 'lines']
 
 const params = new URLSearchParams(location.search)
+// ?m=&a=&b=&d= is the format of links shared before ?l=.
+const shared = unpackLetter(params.get('l')) ?? {
+	background: params.get('b'),
+	design: params.get('d'),
+	author: decodeParam(params.get('a') ?? ''),
+	message: decodeParam(params.get('m') ?? ''),
+}
 export const style = {
-	background: Object.hasOwn(themes, params.get('b')) ? params.get('b') : 'white',
-	design: designs.includes(params.get('d')) ? params.get('d') : 'plain',
+	background: Object.hasOwn(themes, shared.background) ? shared.background : 'white',
+	design: designs.includes(shared.design) ? shared.design : 'plain',
 }
 const letter = { message: "Happy Valentine's Day!", author: 'Cupidon' }
-if (params.get('m') && params.get('a')) {
-	letter.message = decodeParam(params.get('m'))
-	letter.author = decodeParam(params.get('a'))
+if (shared.message && shared.author) {
+	letter.message = shared.message
+	letter.author = shared.author
 	document.title = `A love letter from ${letter.author || 'someone'} - Crushboom`
 }
 
@@ -136,34 +144,104 @@ function drawFadingText(fading, { ink, accent }, lines, anchorX, startY, lineHei
 	})
 }
 
-function drawCaret(x, y, height) {
-	if (caretOn) context.fillRect(x, y - height, 4, height)
+// Where each field's text sits on the card, kept from the last draw for the selection and mouse picking.
+const layouts = { message: null, author: null }
+
+function lineX(layout, line, index) {
+	const { text, ranges, anchorX, align } = layout
+	const { start, end } = ranges[line]
+	const left = anchorX - context.measureText(text.slice(start, end)).width * align
+	return left + context.measureText(text.slice(start, Math.min(index, end))).width
+}
+const lineTop = ({ startY, lineHeight }, line) => startY + line * lineHeight - 52
+
+// Mirrors the hidden field's selection and caret position onto the canvas text.
+function drawSelection(field, layout, accent) {
+	const { selectionStart, selectionEnd } = field
+	const lineAt = (index) => layout.ranges.findLastIndex(({ start }) => start <= index)
+
+	if (selectionStart === selectionEnd) {
+		if (!caretOn) return
+		const line = lineAt(selectionStart)
+		context.fillRect(lineX(layout, line, selectionStart) + 2, lineTop(layout, line), 4, 64)
+		return
+	}
+	context.save()
+	context.fillStyle = `rgba(${accent}, 0.3)`
+	for (let line = lineAt(selectionStart); line <= lineAt(selectionEnd); line++) {
+		const { start, end } = layout.ranges[line]
+		const x = lineX(layout, line, Math.max(selectionStart, start))
+		context.fillRect(
+			x,
+			lineTop(layout, line),
+			lineX(layout, line, Math.min(selectionEnd, end)) - x,
+			64,
+		)
+	}
+	context.restore()
+}
+
+/** Text index closest to a point on the card, in canvas units. */
+function indexAt(layout, x, y) {
+	context.save()
+	context.font = layout.font
+	const { ranges, lineHeight } = layout
+	const line = lineHeight
+		? Math.min(ranges.length - 1, Math.max(0, Math.floor((y - lineTop(layout, 0)) / lineHeight)))
+		: 0
+	let best = ranges[line].start
+	for (let index = best + 1; index <= ranges[line].end; index++)
+		if (Math.abs(lineX(layout, line, index) - x) < Math.abs(lineX(layout, line, best) - x))
+			best = index
+	context.restore()
+	return best
 }
 
 function drawLetter(letterStyle) {
 	const theme = themes[letterStyle.background]
-	context.font = `italic ${FONT_SIZE}px Pangaia`
+	const messageFont = `italic ${FONT_SIZE}px Pangaia`
+	context.font = messageFont
 	context.textAlign = 'center'
-	const lines = wordWrapper(fadingMessage.text ?? letter.message, { width: 45 }).split('\n')
+	const message = fadingMessage.text ?? letter.message
+	const ranges = wordWrapper.lines(message, { width: 45 })
+	if (!ranges.length) ranges.push({ start: 0, end: 0 })
+	const lines = ranges.map(({ start, end }) => message.slice(start, end))
 	const startY = (HEIGHT - lines.length * FONT_SIZE) / 2 + FONT_SIZE / 2
+	layouts.message = {
+		text: message,
+		ranges,
+		anchorX: WIDTH / 2,
+		startY,
+		lineHeight: FONT_SIZE,
+		align: 0.5,
+		font: messageFont,
+	}
 
 	drawBackground(context, letterStyle, startY)
 	context.fillStyle = `rgb(${theme.ink})`
 
-	if (fadingMessage.text !== null) drawFadingText(fadingMessage, theme, lines, WIDTH / 2, startY, FONT_SIZE, 0.5)
+	if (caret === 'message' && fadingMessage.text === null)
+		drawSelection(messageField, layouts.message, theme.accent)
+	if (fadingMessage.text !== null)
+		drawFadingText(fadingMessage, theme, lines, WIDTH / 2, startY, FONT_SIZE, 0.5)
 	else lines.forEach((line, index) => context.fillText(line, WIDTH / 2, startY + index * FONT_SIZE))
-
-	if (caret === 'message' && fadingMessage.text === null) {
-		const lastLineWidth = context.measureText(lines.at(-1)).width
-		drawCaret(WIDTH / 2 + lastLineWidth / 2 + 10, startY + (lines.length - 1) * FONT_SIZE, FONT_SIZE)
-	}
 
 	context.font = '48px Pangaia'
 	context.textAlign = 'end'
+	layouts.author = {
+		text: letter.author,
+		ranges: [{ start: 0, end: letter.author.length }],
+		anchorX: WIDTH - 100,
+		startY: HEIGHT - 75,
+		lineHeight: 0,
+		align: 1,
+		font: context.font,
+	}
+	if (caret === 'author' && fadingAuthor.text === null)
+		drawSelection(authorField, layouts.author, theme.accent)
 	if (fadingAuthor.text !== null)
 		drawFadingText(fadingAuthor, theme, [fadingAuthor.text], WIDTH - 100, HEIGHT - 75, 0, 1)
 	else context.fillText(letter.author, WIDTH - 100, HEIGHT - 75)
-	if (caret === 'author' && fadingAuthor.text === null) drawCaret(WIDTH - 100, HEIGHT - 75, 64)
 }
 
 function render() {
@@ -224,6 +302,63 @@ function onType(field, key) {
 }
 messageField.addEventListener('input', () => onType(messageField, 'message'))
 authorField.addEventListener('input', () => onType(authorField, 'author'))
+// Arrow keys, shift-select and select-all move the selection without an input event.
+document.addEventListener('selectionchange', render)
+
+/** @type {(clientX: number, clientY: number) => {x: number, y: number} | undefined} */
+let pointToCard = () => undefined
+/** Set by the card mesh: maps a screen point to its UV on the card, or undefined when it misses. */
+export function setCardPicker(picker) {
+	pointToCard = picker
+}
+
+// The hidden field's own layout does not match the text drawn on the card, so mouse
+// selection is computed from the card and pushed into the field.
+let dragAnchor = null
+function pickIndex(event) {
+	const uv = pointToCard(event.clientX, event.clientY)
+	return uv && indexAt(layouts[caret], uv.x * WIDTH, (1 - uv.y) * HEIGHT)
+}
+function selectTo(index) {
+	const field = caret === 'message' ? messageField : authorField
+	field.setSelectionRange(
+		Math.min(dragAnchor, index),
+		Math.max(dragAnchor, index),
+		index < dragAnchor ? 'backward' : 'forward',
+	)
+}
+addEventListener('mousedown', (event) => {
+	const fading = caret === 'message' ? fadingMessage : fadingAuthor
+	if (
+		!caret ||
+		fading.text !== null ||
+		event.button !== 0 ||
+		event.target.closest('button, .letter-style')
+	)
+		return
+	const index = pickIndex(event)
+	if (index === undefined) return
+	// Also keeps focus in the field when the click lands on the WebGL canvas.
+	event.preventDefault()
+	const field = caret === 'message' ? messageField : authorField
+	if (event.detail >= 3) return field.select()
+	if (event.detail === 2) {
+		const isWord = (char) => /[\p{L}\p{N}'_-]/u.test(char ?? '')
+		let start = index
+		let end = index
+		while (isWord(field.value[start - 1])) start--
+		while (isWord(field.value[end])) end++
+		return field.setSelectionRange(start, end)
+	}
+	dragAnchor = event.shiftKey ? field.selectionStart : index
+	selectTo(index)
+})
+addEventListener('mousemove', (event) => {
+	if (dragAnchor === null) return
+	const index = pickIndex(event)
+	if (index !== undefined) selectTo(index)
+})
+addEventListener('mouseup', () => (dragAnchor = null))
 
 /** Builds the paper and design buttons; onChange runs after the user picks a new style. */
 export function createStylePicker(onChange) {
@@ -253,7 +388,10 @@ export function createStylePicker(onChange) {
 
 	const sync = () => {
 		for (const button of picker.querySelectorAll('button'))
-			button.setAttribute('aria-pressed', style[button.parentElement.dataset.option] === button.dataset.value)
+			button.setAttribute(
+				'aria-pressed',
+				style[button.parentElement.dataset.option] === button.dataset.value,
+			)
 		// Previews show each design on the current paper colour.
 		const { ink } = themes[style.background]
 		for (const [preview, design] of previews) {
@@ -279,7 +417,11 @@ export function createStylePicker(onChange) {
 		style[option] = button.dataset.value
 		sync()
 		onChange()
-		gsap.fromTo(reveal, { progress: 0 }, { progress: 1, duration: 0.9, ease: 'power2.inOut', onUpdate: render })
+		gsap.fromTo(
+			reveal,
+			{ progress: 0 },
+			{ progress: 1, duration: 0.9, ease: 'power2.inOut', onUpdate: render },
+		)
 	})
 
 	// Card shown inside the envelope before the text appears.
@@ -310,7 +452,11 @@ export function editMessage() {
 	flyAway(fadingMessage, letter.message)
 	letter.message = ''
 	picker.hidden = false
-	gsap.fromTo(picker, { autoAlpha: 0, y: -16 }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out' })
+	gsap.fromTo(
+		picker,
+		{ autoAlpha: 0, y: -16 },
+		{ autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out' },
+	)
 	gsap.fromTo(
 		picker.querySelectorAll('button'),
 		{ autoAlpha: 0, y: 10 },
@@ -333,22 +479,15 @@ export function closeEditor() {
 }
 
 export function letterUrl() {
-	return `${location.origin}?m=${encodeParam(letter.message)}&a=${encodeParam(letter.author)}&b=${style.background}&d=${style.design}`
-}
-
-// URL-safe base64 of the UTF-8 text. api/page.js decodes the same format for link previews.
-function encodeParam(text) {
-	return btoa(String.fromCharCode(...new TextEncoder().encode(text)))
-		.replace(/\+/g, '-')
-		.replace(/\//g, '_')
-		.replace(/=+$/, '')
+	return `${location.origin}/?l=${packLetter({ ...style, ...letter })}`
 }
 
 function decodeParam(text) {
 	try {
 		const base64 = text.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/')
-		const bytes = Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')), (char) =>
-			char.charCodeAt(0),
+		const bytes = Uint8Array.from(
+			atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')),
+			(char) => char.charCodeAt(0),
 		)
 		return new TextDecoder().decode(bytes)
 	} catch {

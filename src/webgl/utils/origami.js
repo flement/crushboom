@@ -108,10 +108,34 @@ export default function createOrigami(width, height, { steps, shape }) {
 	return { geometry, fold, triangles }
 }
 
-/** Dart: nose on +x, wings up on -z. Steps: corners, edges, then shape progress half, wings. */
+/**
+ * Dart: nose on +x, wings up on -z. Steps: corners, edges, tail, then shape progress half, wings, tail.
+ * tail tucks the back corners of each wing under, so the plane seen from above is a heart.
+ */
 export function paperPlane(width, height) {
 	const h = height / 2
+	const back = -width / 2
 	const keel = h * 0.35
+	// Outer back corner: a1 along the length, a2 across. A second, smaller fold then rounds the
+	// corner the first one leaves on the back edge, so the lobe reads round.
+	// a2 + b2 + r must stay under the wing's back width (h - keel), or the round fold reaches
+	// into the notch and gets tucked twice, back up through the wing.
+	const [a1, a2] = [h * 0.5, h * 0.3]
+	const r = h * 0.1
+	const chamfer = unit(a1, a2)
+	const round = (side) => {
+		const corner = [back, side * (h - a2)]
+		const from = [back, corner[1] - side * r]
+		const to = [back + r * chamfer[0], corner[1] + side * r * chamfer[1]]
+		let normal = unit(from[1] - to[1], to[0] - from[0])
+		if ((corner[0] - from[0]) * normal[0] + (corner[1] - from[1]) * normal[1] < 0) normal = [-normal[0], -normal[1]]
+		return { point: from, normal, lift: 3 }
+	}
+	// Inner back corner of each wing, against the keel: the notch of the heart. The keel behind
+	// the notch tucks forward with it, or it would stick out of the notch.
+	const [b1, b2] = [h * 0.4, h * 0.2]
+	const notch = { point: [back + b1, keel], normal: unit(-b2, -b1) }
+	const keelTail = { point: [back + b1, 0], normal: [-1, 0] }
 	const keelAngle = (85 * Math.PI) / 180
 	const dihedral = 0.1
 	const point = [width / 2, 0]
@@ -133,16 +157,29 @@ export function paperPlane(width, height) {
 					{ point, normal: [s, -c], lift: 3 },
 				],
 			},
+			{
+				name: 'tail',
+				creases: [
+					{ point: [back + a1, h], normal: unit(-a2, a1), lift: 1 },
+					{ point: [back + a1, -h], normal: unit(-a2, -a1), lift: 1 },
+				],
+			},
+			{ name: 'round', creases: [round(1), round(-1)] },
 		],
 		shape: {
 			cuts: [
 				['top', ([, y]) => y],
 				['wing', ([, y]) => Math.abs(y) - keel],
+				['notch', ([x, y]) => (x - notch.point[0]) * notch.normal[0] + (Math.abs(y) - keel) * notch.normal[1]],
+				['keelTail', ([x]) => keelTail.point[0] - x],
 			],
 			// Both halves swing down around the centre crease, then each wing back out.
-			place([x, y, z], t, { half = 0, wings = 0 }) {
+			place([x, y, z], t, { half = 0, wings = 0, tail = 0 }) {
 				const side = t.top ? 1 : -1
-				const v = side * y
+				let v = side * y
+				// The notch is not a corner of the sheet, so a step crease would fold half the keel with it.
+				if (t.wing && t.notch) [x, v, z] = tuck([x, v, z], notch, Math.PI * tail)
+				if (!t.wing && t.keelTail) [x, v, z] = tuck([x, v, z], keelTail, Math.PI * tail)
 				const keelTurn = keelAngle * half
 				const wingTurn = keelTurn - (keelAngle - dihedral) * wings
 				const hinge = t.wing ? keel : 0
@@ -156,6 +193,22 @@ export function paperPlane(width, height) {
 			},
 		},
 	}
+}
+
+function unit(x, y) {
+	const length = Math.hypot(x, y)
+	return [x / length, y / length]
+}
+
+// A step's fold toward +z, for a flap placed by hand; the small lift keeps it off the wing.
+function tuck([x, v, z], { point, normal }, angle) {
+	const d = (x - point[0]) * normal[0] + (v - point[1]) * normal[1]
+	const along = d * Math.cos(angle) - z * Math.sin(angle)
+	return [
+		x + (along - d) * normal[0],
+		v + (along - d) * normal[1],
+		d * Math.sin(angle) + z * Math.cos(angle) + (0.0008 * angle) / Math.PI,
+	]
 }
 
 function centroid(v) {

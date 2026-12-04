@@ -50,4 +50,21 @@ for (let n = 0; n < plane.position.count; n++) {
 	assert.ok(plane.position.getZ(n) >= -h * 0.45 && plane.position.getZ(n) <= 0.01, 'height')
 }
 
+// Tail tucked: the back edge keeps only the middle of each lobe, the outer corners and the notch fold under.
+const atBack = (state) => {
+	plane.fold(state)
+	let span = 0
+	for (let n = 0; n < plane.position.count; n++)
+		if (plane.position.getX(n) < -width / 2 + 1e-3) span = Math.max(span, Math.abs(plane.position.getY(n)))
+	return span
+}
+assert.ok(atBack({ corners: 1, edges: 1, half: 1, wings: 1 }) > h * 0.6, 'untucked back reaches the wing tip')
+assert.ok(atBack({ corners: 1, edges: 1, half: 1, wings: 1, tail: 1, round: 1 }) < h * 0.4, 'tucked back is narrower')
+for (let n = 0; n < plane.position.count; n++)
+	assert.ok(plane.position.getX(n) >= -width / 2 - eps, 'tucked flaps stay inside the sheet length')
+
+// Corner flaps must stay clear of the notch: tucked again there, they would poke up through the wing.
+for (const t of plane.triangles)
+	assert.ok(!(t.wing && t.notch && (t.moves[2] >= 0 || t.moves[3] >= 0)), 'corner flaps stay out of the notch')
+
 console.log('origami ok')

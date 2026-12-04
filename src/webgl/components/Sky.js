@@ -1,7 +1,5 @@
 import gsap from 'gsap'
 import {
-	AdditiveBlending,
-	CanvasTexture,
 	Color,
 	DoubleSide,
 	InstancedMesh,
@@ -10,14 +8,10 @@ import {
 	MeshBasicMaterial,
 	Object3D,
 	Quaternion,
-	Sprite,
-	SpriteMaterial,
 	Vector3,
 } from 'three'
 import Experience from 'core/Experience.js'
-import addHeartTail from 'utils/heartTail.js'
 import { themes } from '@/scripts/letter.js'
-import { play } from '@/scripts/sound.js'
 
 const COUNT = 160
 const FLOCK_SPEED = 2
@@ -27,14 +21,16 @@ const SPAN = 26
 const HEADING = new Vector3(0.2, 0.1, -1).normalize()
 // The swarm circles a point this far behind the quote, where the planes stay a readable size.
 const SWARM_Z = -5
-// Lets the glint play before the pointer can pull the flock away.
+// Lets the visitor's plane join the flock before the pointer can pull it away.
 const SWARM_DELAY = 2.5
 const STEER = 2.5
+// Share of the flock drawn to the pointer; the rest keeps flying toward the horizon.
+const FOLLOWERS = 0.15
 const WORLD_UP = new Vector3(0, 1, 0)
 
 /**
  * A flock of paper planes all heading for the same horizon; the visitor's plane joins it.
- * Once the pointer moves, the whole flock swarms around it instead.
+ * Once the pointer moves, part of the flock swarms around it instead.
  */
 export default class Sky {
 	#planes = []
@@ -95,7 +91,6 @@ export default class Sky {
 			(name) => new Color(themes[name].bg),
 		)
 		const material = new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide })
-		addHeartTail(material, card.userData.heartTail)
 		this.mesh = new InstancedMesh(card.geometry.clone(), material, COUNT)
 		this.mesh.frustumCulled = false
 		for (let i = 0; i < COUNT; i++) {
@@ -114,12 +109,12 @@ export default class Sky {
 				radius: MathUtils.randFloat(0.6, 3),
 				orbit: MathUtils.randFloat(0.4, 1.1) * (Math.random() < 0.5 ? -1 : 1),
 				maxSpeed: MathUtils.randFloat(3, 5.5),
+				follows: Math.random() < FOLLOWERS,
 			})
 			this.mesh.setColorAt(i, colors[i % colors.length])
 		}
 		scene.add(this.mesh)
 		gsap.to(this.#fade, { value: 1, duration: 2.5, ease: 'power1.inOut' })
-		gsap.delayedCall(1, () => this.#glint())
 		gsap.delayedCall(SWARM_DELAY, () => {
 			addEventListener('pointermove', this.#onPointer)
 			addEventListener('pointerdown', this.#onPointer)
@@ -173,25 +168,6 @@ export default class Sky {
 		plane.quaternion.slerp(this.#facing, 1 - Math.exp(-6 * delta))
 	}
 
-	// A sparkle on the visitor's plane, just before it blends into the flock.
-	#glint() {
-		const sprite = new Sprite(
-			new SpriteMaterial({
-				map: sparkleTexture(),
-				blending: AdditiveBlending,
-				depthWrite: false,
-				toneMapped: false,
-				color: 0xffd2a0,
-			}),
-		)
-		sprite.scale.setScalar(0)
-		this.#card.add(sprite)
-		play('successDing')
-		gsap.timeline({ onComplete: () => sprite.removeFromParent() })
-			.to(sprite.scale, { x: 1.6, y: 1.6, duration: 0.35, ease: 'back.out(2)' })
-			.to(sprite.material, { rotation: Math.PI / 2, duration: 1.1, ease: 'power1.inOut' }, 0)
-			.to(sprite.scale, { x: 0, y: 0, duration: 0.7, ease: 'power2.in' }, 0.45)
-	}
 
 	update(delta) {
 		if (!this.mesh) return
@@ -199,7 +175,7 @@ export default class Sky {
 		const dummy = this.#dummy
 
 		this.#planes.forEach((plane, i) => {
-			if (this.#swarming) {
+			if (this.#swarming && plane.follows) {
 				this.#swarm(plane, time, delta)
 				plane.life = MathUtils.damp(plane.life, 1, 2, delta)
 			} else {
@@ -235,30 +211,3 @@ export default class Sky {
 
 const AXIS_X = new Vector3(1, 0, 0)
 
-function sparkleTexture() {
-	const size = 256
-	const canvas = document.createElement('canvas')
-	canvas.width = canvas.height = size
-	const context = canvas.getContext('2d')
-	const center = size / 2
-	const halo = context.createRadialGradient(center, center, 0, center, center, center)
-	halo.addColorStop(0, 'rgba(255,255,255,0.9)')
-	halo.addColorStop(0.15, 'rgba(255,255,255,0.35)')
-	halo.addColorStop(1, 'rgba(255,255,255,0)')
-	context.fillStyle = halo
-	context.fillRect(0, 0, size, size)
-	// Four-point star: thin rays along both axes.
-	context.fillStyle = 'white'
-	for (const angle of [0, Math.PI / 2]) {
-		context.save()
-		context.translate(center, center)
-		context.rotate(angle)
-		context.beginPath()
-		context.moveTo(-center, 0)
-		context.quadraticCurveTo(0, -6, center, 0)
-		context.quadraticCurveTo(0, 6, -center, 0)
-		context.fill()
-		context.restore()
-	}
-	return new CanvasTexture(canvas)
-}

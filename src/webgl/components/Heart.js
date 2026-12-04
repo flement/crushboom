@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import gsap from 'gsap'
 import {
+	Color,
 	DoubleSide,
 	Group,
 	LinearFilter,
@@ -15,7 +16,8 @@ import { isTouch } from 'core/InteractionManager.js'
 import { toggleHoverCursor } from '@/scripts/cursor.js'
 import { play } from '@/scripts/sound.js'
 
-const GOLD = 0xffbf5e
+// Measured F0 of gold, linear. The old sRGB 0xffbf5e linearized to a saturated orange.
+const GOLD = new Color().setRGB(1, 0.766, 0.336)
 const BREAK_TAPS = 3
 // Vertex animation bakes: one column per vertex (read through uv1.x), one row per frame, first frame on top.
 const VAT_FRAMES = 30
@@ -104,29 +106,36 @@ export default class Heart {
 		// assets/bake.py: AO in red, roughness in green, both projected in 3D so no UV seam shows.
 		const { wreathOrm: orm, wreathNormal: normalMap } = resources
 		const envMap = this.experience.world.environment.studio
-		this.wreathMesh.material = new MeshStandardMaterial({
+		const gold = {
 			color: GOLD,
 			metalness: 1,
-			roughness: 0.55,
+			envMap,
+			side: DoubleSide,
+		}
+		const wreathMaterial = new MeshPhysicalMaterial({
+			...gold,
+			roughness: 0.35,
 			roughnessMap: orm,
 			aoMap: orm,
 			normalMap,
 			normalScale: new Vector2(0.5, 0.5),
-			envMap,
-			// At full strength the studio's soft boxes made the gold glow.
-			envMapIntensity: 0.4,
-			side: DoubleSide,
 		})
+		// Gold dust grains (glsl-studies, ceramics/03 kintsugi): each cell tilts the normal a little so
+		// reflections sparkle, faded out where a cell gets smaller than a pixel to avoid shimmer.
+		wreathMaterial.onBeforeCompile = (shader) => {
+			shader.fragmentShader = shader.fragmentShader.replace(
+				'#include <normal_fragment_maps>',
+				`#include <normal_fragment_maps>
+				vec2 grainUv = vNormalMapUv * 900.;
+				vec2 grain = floor(grainUv);
+				vec3 tilt = fract(sin(vec3(dot(grain, vec2(127.1, 311.7)), dot(grain, vec2(269.5, 183.3)), dot(grain, vec2(419.2, 371.9)))) * 43758.5453) - .5;
+				normal = normalize(normal + tilt * .14 * (1. - smoothstep(.3, 1., length(fwidth(grainUv)))));`,
+			)
+		}
+		this.wreathMesh.material = wreathMaterial
 
 		// Same gold without the maps: the shatter mesh has its own UVs, and its pieces fly for one second.
-		const shatterMaterial = new MeshStandardMaterial({
-			color: GOLD,
-			metalness: 1,
-			roughness: 0.15,
-			envMap,
-			envMapIntensity: 0.4,
-			side: DoubleSide,
-		})
+		const shatterMaterial = new MeshStandardMaterial({ ...gold, roughness: 0.2 })
 		const shatterPositions = resources.wreathShatterPositions
 		shatterPositions.minFilter = shatterPositions.magFilter = LinearFilter
 		shatterPositions.generateMipmaps = false

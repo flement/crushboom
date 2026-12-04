@@ -1,42 +1,31 @@
-const DEFAULT_MESSAGE = "Love isn't something you find, it's something that finds you."
-
 const HEART_PATH =
 	'M15.6364 26.9974C-0.535457 20.604 0.709671 9.78597 0.709671 8.61774C0.709671 7.44857 1.17734 0.121796 7.80261 0.121796C11.5122 0.121796 14.1146 1.92906 15.6364 3.64624C17.1582 1.92906 19.7605 0.121796 23.4701 0.121796C30.0954 0.121796 30.5631 7.44857 30.5631 8.61774C30.5631 9.78597 31.8082 20.604 15.6364 26.9974Z'
 
-const heart = (size, color = '#F10000') =>
-	`data:image/svg+xml;base64,${Buffer.from(
-		`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32"><path fill="${color}" d="${HEART_PATH}"/></svg>`,
-	).toString('base64')}`
-
-const heartImage = (size, opacity = 1) => ({
+const heart = (size, style) => ({
 	type: 'img',
 	props: {
-		src: heart(size),
+		src: `data:image/svg+xml;base64,${Buffer.from(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32"><path fill="#FFFFFF" d="${HEART_PATH}"/></svg>`,
+		).toString('base64')}`,
 		width: size,
 		height: size,
-		style: { opacity },
+		style,
 	},
 })
 
-const fontSize = (message) => {
-	if (message.length <= 80) return 62
-	if (message.length <= 140) return 52
-	if (message.length <= 220) return 44
-	return 36
+const nameSize = (name) => {
+	if (name.length <= 12) return 128
+	if (name.length <= 24) return 96
+	return 64
 }
 
-export function buildCard({ message = '', author = '' }) {
+export function buildCard({ author = '' }) {
 	// Pangaia has no emoji glyphs, so they would render as black boxes.
-	message = message
-		.replace(/[\u{10000}-\u{10FFFF}\u200D\uFE0F\uFFFD]/gu, '')
-		.replace(/\s+/g, ' ')
-		.trim()
 	author = author
 		.replace(/[\u{10000}-\u{10FFFF}\u200D\uFE0F\uFFFD]/gu, '')
 		.replace(/\s+/g, ' ')
 		.trim()
-	const hasMessage = message.length > 0
-	const displayMessage = hasMessage ? message : DEFAULT_MESSAGE
+	const name = author || 'Someone'
 
 	return {
 		type: 'div',
@@ -48,108 +37,28 @@ export function buildCard({ message = '', author = '' }) {
 				flexDirection: 'column',
 				justifyContent: 'center',
 				alignItems: 'center',
-				padding: '54px 80px 44px',
-				boxSizing: 'border-box',
 				position: 'relative',
 				overflow: 'hidden',
-				background: 'linear-gradient(140deg, #FFF6F1 0%, #FFE3DD 48%, #F7C9C3 100%)',
+				background: 'radial-gradient(circle at 50% 40%, #E01B28 0%, #C8101E 55%, #9E0B16 100%)',
 				fontFamily: 'Pangaia',
-				color: '#1D1D1D',
+				color: '#FFFFFF',
 			},
 			children: [
-				{
-					type: 'img',
-					props: {
-						src: heart(440),
-						width: 440,
-						height: 440,
-						style: {
-							position: 'absolute',
-							right: '-70px',
-							bottom: '-90px',
-							opacity: 0.07,
-							transform: 'rotate(-12deg)',
-						},
-					},
-				},
+				heart(900, { position: 'absolute', top: '-120px', left: '150px', opacity: 0.06 }),
+				heart(56, { marginBottom: '28px' }),
 				{
 					type: 'div',
 					props: {
 						style: {
 							display: 'flex',
-							alignItems: 'center',
-							gap: '14px',
-							position: 'absolute',
-							top: '54px',
-							left: '80px',
-						},
-						children: [
-							heartImage(32),
-							{
-								type: 'div',
-								props: {
-									style: { display: 'flex', fontSize: '30px', letterSpacing: '-0.5px' },
-									children: 'Crushboom',
-								},
-							},
-						],
-					},
-				},
-				{
-					type: 'div',
-					props: {
-						style: {
-							display: 'flex',
-							flexDirection: 'column',
-							alignItems: 'center',
-							justifyContent: 'center',
+							maxWidth: '1040px',
 							textAlign: 'center',
+							fontSize: `${nameSize(name)}px`,
+							fontStyle: 'italic',
+							lineHeight: 1,
+							letterSpacing: '-2px',
 						},
-						children: [
-							{
-								type: 'div',
-								props: {
-									style: {
-										display: 'flex',
-										fontSize: '18px',
-										letterSpacing: '5px',
-										textTransform: 'uppercase',
-										color: '#F10000',
-										marginBottom: '26px',
-									},
-									children: hasMessage ? 'A message for you' : 'A love letter',
-								},
-							},
-							{
-								type: 'div',
-								props: {
-									style: {
-										display: 'flex',
-										maxWidth: '960px',
-										fontSize: `${fontSize(displayMessage)}px`,
-										lineHeight: 1.12,
-										fontStyle: 'italic',
-									},
-									children: displayMessage,
-								},
-							},
-							{
-								type: 'div',
-								props: {
-									style: {
-										display: 'flex',
-										marginTop: '34px',
-										fontSize: '26px',
-										color: 'rgba(29, 29, 29, 0.55)',
-									},
-									children: author
-										? `from ${author}`
-										: hasMessage
-											? 'from someone who likes you'
-											: 'Write a love letter to your crush',
-								},
-							},
-						],
+						children: name,
 					},
 				},
 				{
@@ -157,14 +66,27 @@ export function buildCard({ message = '', author = '' }) {
 					props: {
 						style: {
 							display: 'flex',
-							alignItems: 'center',
-							gap: '8px',
-							position: 'absolute',
-							bottom: '44px',
-							left: '50%',
-							transform: 'translateX(-50%)',
+							marginTop: '26px',
+							fontSize: '22px',
+							letterSpacing: '6px',
+							textTransform: 'uppercase',
+							color: '#FFC4CA',
 						},
-						children: [heartImage(16), heartImage(22), heartImage(28)],
+						children: 'sent you a love letter',
+					},
+				},
+				{
+					type: 'div',
+					props: {
+						style: {
+							display: 'flex',
+							position: 'absolute',
+							bottom: '36px',
+							fontSize: '22px',
+							letterSpacing: '1px',
+							color: 'rgba(255, 255, 255, 0.6)',
+						},
+						children: 'crushboom',
 					},
 				},
 			],

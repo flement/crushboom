@@ -116,21 +116,11 @@ export function shareLink(url) {
 	gsap.to(primaryButton, { autoAlpha: 1 })
 
 	return new Promise((resolve) => {
-		const copy = () => navigator.clipboard.writeText(url).then(() => 'copied')
 		let sending = false
 		const send = () => {
 			if (sending) return
 			sending = true
-			// share() must run synchronously in the click to keep the user activation.
-			const sent = navigator.share
-				? navigator
-						.share({ title: 'Crushboom', text: 'Someone wrote you a love letter', url })
-						.then(
-							() => 'shared',
-							(error) => (error.name === 'AbortError' ? Promise.reject(error) : copy()),
-						)
-				: copy()
-			sent
+			sendLink(url)
 				.then((how) => {
 					primaryButton.removeEventListener('click', send)
 					play('successDing')
@@ -140,6 +130,25 @@ export function shareLink(url) {
 		}
 		primaryButton.addEventListener('click', send)
 	})
+}
+
+/** Resolves with 'shared' or 'copied'; rejects when the share sheet is dismissed. */
+function sendLink(url) {
+	// Last resort when the clipboard is blocked: the visitor copies it by hand.
+	const copy = () =>
+		navigator.clipboard.writeText(url).then(
+			() => 'copied',
+			() => (prompt('Copy your love link:', url), 'copied'),
+		)
+	// share() must run synchronously in the click to keep the user activation.
+	return navigator.share
+		? navigator
+				.share({ title: 'Crushboom', text: 'Someone wrote you a love letter', url })
+				.then(
+					() => 'shared',
+					(error) => (error.name === 'AbortError' ? Promise.reject(error) : copy()),
+				)
+		: copy()
 }
 
 export function showShatterHint() {
@@ -164,8 +173,23 @@ export function setGlow(step) {
 	if (step === 3) gsap.to(document.body, { delay: 2, duration: 4, background: glow(-100) })
 }
 
-export function showFinish(how) {
+/** url feeds the "send it again" link, for when the first share did not go through. */
+export function showFinish(how, url) {
 	if (how === 'shared') document.querySelector('.finish .sent-how').textContent = 'Your letter is on its way.'
+	const reshare = document.querySelector('.finish .reshare')
+	const label = navigator.share ? "Didn't go through? Send it again" : 'Copy the link again'
+	reshare.textContent = label
+	reshare.hidden = false
+	hoverCursorOn(reshare)
+	reshare.addEventListener('click', () =>
+		sendLink(url)
+			.then((sent) => {
+				play('successDing')
+				reshare.textContent = sent === 'shared' ? 'Sent!' : 'Link copied!'
+				gsap.delayedCall(2, () => (reshare.textContent = label))
+			})
+			.catch(() => {}),
+	)
 	gsap.to('.finish', { autoAlpha: 1, duration: 1 })
 }
 

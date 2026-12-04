@@ -39,11 +39,11 @@ export default class Environment {
 	}
 }
 
-// Dim room with soft boxes. Polished metal only reads as metal with bright-edged, dark-gapped
-// reflections; in the venue HDR the gold mirrored brown wood and looked olive.
+// Bright cream room cut by black flags. Polished gold reads as metal through hard bright/dark edges;
+// a dark room left most of the wreath mirroring black, and the venue HDR's brown wood made it olive.
 function createStudio() {
 	const studio = new Scene()
-	studio.background = new Color(0.25, 0.23, 0.22)
+	studio.background = new Color(0xffeadb).multiplyScalar(0.5)
 	const panel = (color, intensity, width, height, position) => {
 		const mesh = new Mesh(
 			new PlaneGeometry(width, height),
@@ -54,12 +54,16 @@ function createStudio() {
 		studio.add(mesh)
 	}
 	const warm = 0xfff0dd
-	panel(warm, 14, 5, 2.5, [1.5, 4, 4])
-	panel(warm, 7, 1.2, 7, [-5, 0.5, 2])
-	panel(warm, 7, 1.2, 7, [5, 0.5, 2])
-	panel(warm, 2, 14, 14, [0, 7, 0])
-	panel(0x1a1410, 1, 14, 14, [0, -7, 0])
+	const black = 0x000000
+	panel(warm, 8, 5, 2.5, [1.5, 4, 4])
+	panel(warm, 4, 1.5, 7, [-5, 0.5, 2])
+	panel(warm, 4, 1.5, 7, [5, 0.5, 2])
+	panel(black, 1, 1.6, 12, [-2.8, 0, 5])
+	panel(black, 1, 1.6, 12, [2.8, 0, 5])
+	panel(black, 1, 14, 2, [0, 0.5, -6])
+	panel(black, 1, 14, 1, [0, 1.2, 5])
+	panel(0x3a2418, 1, 14, 14, [0, -7, 0])
 	// Pink bounce from behind, like the page glow.
-	panel(0xff9aa8, 2, 7, 2, [0, -1, -6])
+	panel(0xff9aa8, 3, 7, 2, [0, -1.5, -5.5])
 	return studio
 }

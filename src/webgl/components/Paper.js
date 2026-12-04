@@ -12,6 +12,7 @@ import {
 	MeshPhysicalMaterial,
 	PlaneGeometry,
 	Quaternion,
+	Raycaster,
 	RepeatWrapping,
 	ShaderChunk,
 	SRGBColorSpace,
@@ -19,9 +20,8 @@ import {
 	Vector3,
 } from 'three'
 import Experience from 'core/Experience.js'
-import addHeartTail, { createHeartTail } from 'utils/heartTail.js'
 import createOrigami, { paperPlane } from 'utils/origami.js'
-import { letterTexture, style, themes } from '@/scripts/letter.js'
+import { letterTexture, setCardPicker, style, themes } from '@/scripts/letter.js'
 import { play } from '@/scripts/sound.js'
 
 /** The envelope hidden in the heart, the card inside it, and the paper plane the card folds into. */
@@ -159,6 +159,14 @@ export default class Paper {
 		// pocket (x ≈ -0.020), in front of the open flap.
 		this.card.position.z -= 0.0235
 		scene.add(this.card)
+		const raycaster = new Raycaster()
+		const pointer = new Vector2()
+		setCardPicker((clientX, clientY) => {
+			const { sizes, camera } = this.experience
+			pointer.set((clientX / sizes.width) * 2 - 1, -(clientY / sizes.height) * 2 + 1)
+			raycaster.setFromCamera(pointer, camera.instance)
+			return raycaster.intersectObject(this.card)[0]?.uv
+		})
 
 		const centerY = this.envelope.position.y
 		// Lower the envelope while the flap opens so the open flap stays in frame.
@@ -219,15 +227,8 @@ export default class Paper {
 			.to(state, { pose: 1, duration: 0.8, ease: 'power2.inOut' }, '<')
 			.to(mesh.position, { y: '-=0.1', z: '-=0.5', duration: 0.8, ease: 'power2.inOut' }, '<')
 		step('wings', 0.35, 1.4, '-=0.35', 'back.out(1.6)')
-		const { heartTail } = mesh.userData
-		timeline
-			.call(() => {
-				mesh.geometry.computeBoundingBox()
-				const { min, max } = mesh.geometry.boundingBox
-				heartTail.uTailBounds.value.set(min.x, Math.max(max.y, -min.y))
-				play('paper', { rate: 1.6 })
-			})
-			.to(heartTail.uTail, { value: 1, duration: 0.5, ease: 'power2.inOut' })
+		step('tail', 0.5, 1.6)
+		step('round', 0.35, 1.8)
 		return timeline.then()
 	}
 
@@ -274,9 +275,6 @@ export default class Paper {
 		)
 		back.frustumCulled = false
 		mesh.add(back)
-		mesh.userData.heartTail = createHeartTail()
-		addHeartTail(mesh.material, mesh.userData.heartTail)
-		addHeartTail(back.material, mesh.userData.heartTail)
 		return (state) => origami.fold(state, mesh.quaternion)
 	}
 }
