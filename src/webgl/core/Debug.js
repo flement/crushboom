@@ -3,35 +3,57 @@ import * as TweakpaneEssentialsPlugin from '@tweakpane/plugin-essentials'
 import * as TweakpanePluginMedia from 'tweakpane-plugin-media'
 import * as TweakpaneFileImportPlugin from 'tweakpane-plugin-file-import'
 import Stats from 'stats.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import Experience from 'core/Experience.js'
+import addObjectDebug from 'utils/addObjectDebug.js'
 
+/** Tweakpane panel and render stats. Imported only when the URL ends with #debug. */
 export default class Debug {
 	constructor() {
 		this.experience = new Experience()
-		this.active = window.location.hash === '#debug'
+		window.experience = this.experience
 
-		if (this.active) {
-			this.ui = new Pane({ title: '⚙️ Debug' })
-			const uiContainer = this.ui.containerElem_
-			const uiBindContainer = uiContainer.querySelector("[style='height: auto;']")
-			uiContainer.style.position = 'fixed'
-			uiContainer.style.userSelect = 'none'
-			uiBindContainer.style.maxHeight = '80vh'
-			uiBindContainer.style.overflowY = 'auto'
+		this.ui = new Pane({ title: '⚙️ Debug' })
+		const uiContainer = this.ui.containerElem_
+		const uiBindContainer = uiContainer.querySelector("[style='height: auto;']")
+		uiContainer.style.position = 'fixed'
+		uiContainer.style.userSelect = 'none'
+		uiBindContainer.style.maxHeight = '80vh'
+		uiBindContainer.style.overflowY = 'auto'
 
-			this.setPlugins()
-			this.setImportExportButtons()
-			this.setMoveEvent()
-			this.setResizeEvent()
-			this.setResetButton()
+		this.setPlugins()
+		this.setImportExportButtons()
+		this.setMoveEvent()
+		this.setResizeEvent()
+		this.setResetButton()
+		this.setOrbitControls()
 
-			this.setDebugManager()
+		this.setDebugManager()
 
-			if (this.debugParams.SceneLog) this.setSceneLog()
-			if (this.debugParams.Stats) this.setStats()
-		} else {
-			sessionStorage.removeItem('debugParams')
-		}
+		if (this.debugParams.SceneLog) this.setSceneLog()
+		if (this.debugParams.Stats) this.setStats()
+	}
+
+	addObject(object, options) {
+		return addObjectDebug(this.ui, object, options)
+	}
+
+	setOrbitControls() {
+		let controls = null
+		let home = null
+		this.ui.addBinding({ orbit: false }, 'orbit', { label: 'orbit camera' }).on('change', ({ value }) => {
+			const { camera, canvas } = this.experience
+			if (value) {
+				home = camera.instance.position.clone()
+				controls = new OrbitControls(camera.instance, canvas)
+				controls.target.copy(camera.target)
+				controls.update()
+				return
+			}
+			controls.dispose()
+			camera.instance.position.copy(home)
+			camera.instance.lookAt(camera.target)
+		})
 	}
 
 	setPlugins() {
@@ -221,9 +243,7 @@ export default class Debug {
 	setDebugManager() {
 		this.debugParams = {
 			SceneLog: true,
-			ResourceLog: true,
 			Stats: true,
-			LoadingScreen: true,
 		}
 		this.debugParams = JSON.parse(sessionStorage.getItem('debugParams')) || this.debugParams
 
@@ -345,8 +365,6 @@ export default class Debug {
 	}
 
 	update() {
-		if (this.active) {
-			if (this.debugParams.Stats) this.stats.update()
-		}
+		if (this.debugParams.Stats) this.stats.update()
 	}
 }

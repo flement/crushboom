@@ -1,0 +1,18 @@
+[
+	{ "name": "environmentMap", "path": "textures/envmap.hdr" },
+	{ "name": "heartModel", "path": "models/heart.glb" },
+	{ "name": "heartPositions", "path": "textures/heart_positions.exr" },
+	{ "name": "wreathModel", "path": "models/arma.glb" },
+	{ "name": "wreathOrm", "path": "textures/arma_orm.webp", "flipY": false },
+	{ "name": "wreathNormal", "path": "textures/arma_normal.webp", "flipY": false },
+	{ "name": "wreathShatterModel", "path": "models/arma_vat.glb" },
+	{ "name": "wreathShatterPositions", "path": "textures/arma_positions.exr" },
+	{ "name": "ribbonModel", "path": "models/wire.glb" },
+	{ "name": "ribbonNormal", "path": "textures/wire_normal.webp" },
+	{ "name": "ribbonRoughness", "path": "textures/wire_roughness.webp" },
+	{ "name": "ribbonMetalness", "path": "textures/wire_metallic.webp" },
+	{ "name": "envelopeModel", "path": "models/letter.glb" },
+	{ "name": "envelopeAo", "path": "textures/envelope_ao.webp", "flipY": false },
+	{ "name": "envelopeAoClosed", "path": "textures/envelope_ao_closed.webp", "flipY": false },
+	{ "name": "paperGrain", "path": "textures/paper_grain.webp" }
+]

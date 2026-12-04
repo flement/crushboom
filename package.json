@@ -1,13 +1,14 @@
 {
-	"name": "threejs-vite-starter",
-	"description": "A starter template for Three.js with Vite",
-	"private": false,
+	"name": "crushboom",
+	"description": "Write a love letter and send it to your crush",
+	"private": true,
 	"version": "0.0.0",
 	"type": "module",
 	"scripts": {
 		"dev": "vite --port 3000 --host",
 		"build": "vite build",
-		"preview": "vite preview"
+		"preview": "vite preview",
+		"start": "node server.js"
 	},
 	"dependencies": {
 		"@dimforge/rapier3d-compat": "^0.21.0",
@@ -28,5 +29,8 @@
 		"tweakpane-plugin-file-import": "^1.2.0",
 		"tweakpane-plugin-media": "^1.0.8",
 		"vite": "^8.4.0"
+	},
+	"engines": {
+		"node": ">=22"
 	}
 }

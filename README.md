@@ -1,28 +1,32 @@
-# Threejs vite starter
+# Crushboom
 
-This is a starter template for threejs with vite based on Bruno Simon's starter.
+Write a love letter, sign it, fold it into a paper plane and send the link. The recipient breaks a crystal heart to find the letter inside.
 
 ## Usage
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-## Stack
+Add `#debug` to the URL for the Tweakpane panel and render stats (loaded only in that case).
 
-- [`Threejs`](https://threejs.org/)
-- [`Vite`](https://vitejs.dev/)
-- [`Tweakpane`](https://cocopon.github.io/tweakpane/)
+## Structure
 
-## Features
+- `src/script.js`: the whole visit, step by step.
+- `src/scripts/`: DOM side (letter canvas and style picker, buttons and screens, intro, cursor, sounds).
+- `src/webgl/World.js`: loads `sources.json`, then builds the heart, the envelope and the background text.
+- `api/`: link previews (Open Graph page and image), served with `dist/` by `server.js` (`pnpm build && pnpm start`).
 
-- `Scene management`: Add multiple scenes and switch between them by adding `?scene=scene-name` to the url
-- `Debug mode`: Enable debug mode by adding `#debug` to the url
-- `GltfClone`: Clone a gltf model with bones
-- `Audio management`: Add audios and positional audios with a complete debug panel
-- `Input management`: Minimal input management
-- `addObjectDebug or addMaterialDebug`: Auto debug parameters of a mesh or a material
+## Assets
+
+`assets/bake.py` rebuilds the gold wreath (joined mesh, fresh UVs, AO + roughness and normal maps projected in 3D so no seam shows), the envelope AO and the paper grain tile:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P assets/bake.py -- wreath envelope grain
+```
+
+It needs `cwebp` on the PATH. The wreath step reads `public/models/arma.glb`, its own output.
 
 ## Credits
 

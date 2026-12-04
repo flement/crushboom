@@ -12,6 +12,7 @@ import {
 	Texture,
 } from 'three'
 import { FolderApi } from '@tweakpane/core'
+import sources from 'webgl/sources.json'
 
 const materialParams = {
 	wireframe: { type: 'boolean' },
@@ -226,9 +227,7 @@ export default function addMaterialDebug(folder, material, options = {}) {
 									bindImage(image)
 								})
 							} else if (uniformValue.isDataTexture) {
-								const obj = Object.values(window.experience.scene.resources.sources).find(
-									(resource) => resource.name === uniformValue.name
-								)
+								const obj = sources.find((resource) => resource.name === uniformValue.name)
 								const image = new Image()
 								image.src = obj.path
 

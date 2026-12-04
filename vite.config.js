@@ -16,7 +16,6 @@ export default defineConfig({
 			'@': path.resolve(root, 'src'),
 			webgl: path.resolve(root, 'src/webgl'),
 			utils: path.resolve(root, 'src/webgl/utils'),
-			scenes: path.resolve(root, 'src/webgl/scenes'),
 			components: path.resolve(root, 'src/webgl/components'),
 			core: path.resolve(root, 'src/webgl/core'),
 		},

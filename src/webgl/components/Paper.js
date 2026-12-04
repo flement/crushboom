@@ -1,215 +1,124 @@
-import addObjectDebug from '@/webgl/utils/addObjectDebug'
-import { extendMaterial, getUniform, setUniform } from '@/webgl/utils/extendMaterial'
-import Experience from 'core/Experience.js'
+import gsap from 'gsap'
 import {
 	BackSide,
 	Box3,
 	CanvasTexture,
 	Color,
+	DoubleSide,
 	Euler,
+	MathUtils,
 	Mesh,
 	MeshBasicMaterial,
-	MeshStandardMaterial,
+	MeshPhysicalMaterial,
 	PlaneGeometry,
 	Quaternion,
-	Shape,
-	ShapeGeometry,
+	RepeatWrapping,
+	ShaderChunk,
 	SRGBColorSpace,
+	Vector2,
 	Vector3,
 } from 'three'
-import gsap from 'gsap'
-import { RepeatWrapping } from 'three'
-import { displayPaperText, paperBackgrounds, paperStyle } from '@/script.js'
+import Experience from 'core/Experience.js'
+import createOrigami, { paperPlane } from 'utils/origami.js'
+import { letterTexture, style, themes } from '@/scripts/letter.js'
 import { play } from '@/scripts/sound.js'
-import wordWrapper from 'word-wrapper'
-import createOrigami, { paperPlane } from '@/webgl/utils/origami.js'
 
+/** The envelope hidden in the heart, the card inside it, and the paper plane the card folds into. */
 export default class Paper {
-	constructor(parent) {
+	constructor(resources, heart) {
 		this.experience = new Experience()
-		this.scene = this.experience.scene
-		this.resources = this.scene.resources
-		this.parent = parent
 
-		this.#createModel()
+		this.#createEnvelope(resources)
+		this.#createFlap()
+		heart.model.add(this.envelope)
 		// The recipient sees the envelope in the sender's colour from the start.
-		this.tintEnvelope(0)
-		window.tintEnvelope = this.tintEnvelope
-		// this.#createMaterial()
-		if (this.experience.debug.active) this.#createDebug()
+		this.tint(0)
+		this.experience.debug?.addObject(this.envelope)
 	}
 
-	#createModel() {
-		this.model = this.resources.items.paperModel.scene.children[0].clone()
-		this.model.name = 'paper'
-		this.model.class = this
-		// Pocket side out (hidden in the heart anyway), so play() lands it pocket side
-		// after exactly one turn.
-		this.model.rotation.y = -Math.PI / 2
-		this.model.position.set(0, 2.1, 0)
+	#createEnvelope(resources) {
+		const grain = resources.paperGrain
+		grain.wrapS = grain.wrapT = RepeatWrapping
+		grain.repeat.set(7, 7)
 
-		this.#createFlap()
-		this.parent.model.add(this.model)
+		this.envelope = resources.envelopeModel.scene.children[0]
+		// Plain tintable paper: fine fibre relief, and the soft sheen paper gets at grazing angles.
+		this.envelope.material = new MeshPhysicalMaterial({
+			roughness: 0.85,
+			// assets/bake.py: contact shade where the flaps rest on the layer below. The closed
+			// flap's edges draw the envelope's V; the bake without the flap fades in as it lifts.
+			aoMap: resources.envelopeAoClosed,
+			normalMap: grain,
+			normalScale: new Vector2(0.12, 0.12),
+			sheen: 0.15,
+			sheenRoughness: 0.8,
+			sheenColor: 0xffffff,
+			// The venue HDR is neutral and lights the paper from every side, the flap's underside included.
+			// The gold's studio warmed every theme to beige and left anything facing down near black.
+			envMap: this.experience.scene.environment,
+			envMapIntensity: 0.5,
+			side: DoubleSide,
+		})
+		this.flapLift = { value: 0 }
+		this.envelope.material.onBeforeCompile = (shader) => {
+			shader.uniforms.aoMapOpen = { value: resources.envelopeAo }
+			shader.uniforms.flapLift = this.flapLift
+			shader.fragmentShader = shader.fragmentShader
+				.replace(
+					'#include <aomap_pars_fragment>',
+					`#include <aomap_pars_fragment>
+					uniform sampler2D aoMapOpen;
+					uniform float flapLift;`,
+				)
+				.replace(
+					'#include <aomap_fragment>',
+					ShaderChunk.aomap_fragment.replace(
+						'texture2D( aoMap, vAoMapUv ).r',
+						'mix( texture2D( aoMap, vAoMapUv ).r, texture2D( aoMapOpen, vAoMapUv ).r, flapLift )',
+					),
+				)
+		}
+		// Seal side out, seen through the crystal; open() turns it pocket side toward the camera.
+		this.envelope.rotation.y = Math.PI / 2
+		this.envelope.position.set(0, 2.1, 0)
 	}
 
 	#createFlap() {
-		// letter.glb bakes the sealing flap into the envelope mesh. Split its
-		// triangles (their UV island, top right of the texture) into their own mesh.
-		const geometry = this.model.geometry.clone()
-		geometry.computeBoundingBox()
-		const index = geometry.index.array
-		const uv = geometry.attributes.uv
-		const position = geometry.attributes.position
-		const body = []
-		const flap = []
-		let pivotY = Infinity
-		for (let i = 0; i < index.length; i += 3) {
-			const tri = [index[i], index[i + 1], index[i + 2]]
-			const u = (uv.getX(tri[0]) + uv.getX(tri[1]) + uv.getX(tri[2])) / 3
-			const v = (uv.getY(tri[0]) + uv.getY(tri[1]) + uv.getY(tri[2])) / 3
-			const minY = Math.min(...tri.map((j) => position.getY(j)))
-			if (u > 0.69 && u < 0.84 && v < 0.5) flap.push(...tri)
-			// The thin strip closing the top edge is the fold between back panel and
-			// flap: it opens with the flap, and its back edge is the real hinge.
-			else if (minY > geometry.boundingBox.max.y - 0.005) {
-				flap.push(...tri)
-				pivotY = Math.min(pivotY, minY)
-			} else body.push(...tri)
-		}
-		geometry.setIndex(body)
-		this.model.geometry = geometry
-
-		let top = -Infinity
-		let bottom = Infinity
-		for (const i of flap) {
-			top = Math.max(top, position.getY(i))
-			bottom = Math.min(bottom, position.getY(i))
-		}
-		this.flapHeight = top - bottom
-
-		// Hinge on the back panel's top edge, like a real envelope: the strip + flap
-		// stay attached to the back panel while opening (no see-through slit), and
-		// once open they sit behind it, so the card passes in front.
-		const pivotX = geometry.boundingBox.min.x
-
-		const flapGeometry = geometry.clone()
-		flapGeometry.setIndex(flap)
-		flapGeometry.translate(-pivotX, -pivotY, 0)
-
-		this.flap = new Mesh(flapGeometry, this.model.material)
-		// The flap is decorative; keep it out of the click raycast so it cannot
-		// block the heart.
+		// letter.glb: the flap's origin is its hinge, the back panel's top edge. It opens with the
+		// strip closing the top (no see-through slit) and ends behind the back panel, so the card
+		// passes in front.
+		this.flap = this.envelope.getObjectByName('flap')
+		this.flap.material = this.envelope.material
+		// The flap is decorative; keep it out of the click raycast so it cannot block the heart.
 		this.flap.raycast = () => {}
-		this.flap.position.set(pivotX, pivotY, 0)
-		this.model.add(this.flap)
+		const { min, max } = this.flap.geometry.boundingBox
+		this.flapHeight = max.y - min.y
+		this.seal = this.envelope.getObjectByName('seal')
 	}
 
-	#createMaterial() {
-		const vatTexture = this.resources.items.paperPositionTexture
-		const normalsTexture = this.resources.items.paperNormalsTexture
-		const colorTexture = this.resources.items.paperColorTexture
-		const normalMapTexture = this.resources.items.paperNormalMapTexture
-		normalMapTexture.repeat.set(2, 1)
-		normalMapTexture.wrapS = normalMapTexture.wrapT = RepeatWrapping
-		const roughnessTexture = this.resources.items.paperRoughnessTexture
-
-		const canvasTexture = new CanvasTexture(document.getElementById('paper'))
-		canvasTexture.flipY = false
-		window.canvasTexture = canvasTexture
-		this.material = extendMaterial(
-			new MeshStandardMaterial({
-				side: 2,
-				map: colorTexture,
-				color: 0xffffff,
-				normalMap: normalMapTexture,
-				roughnessMap: roughnessTexture,
-			}),
-			{
-				defines: { USE_UV: '' },
-				uniforms: {
-					uTime: { value: 0.3 },
-					posTexture: { value: vatTexture },
-					normalsTexture: { value: normalsTexture },
-					totalFrames: { value: 130 },
-					fps: { value: 60 },
-					textTexture: { value: canvasTexture },
-				},
-				vertexShader: {
-					common: `
-                    #include <common>
-                    attribute vec2 uv1;
-                    uniform float uTime;
-                    uniform float totalFrames;
-                    uniform float fps;
-                    uniform sampler2D posTexture;
-                    uniform sampler2D normalsTexture;
-                `,
-					project_vertex: `
-                    float frame = mod(uTime * fps, totalFrames) / totalFrames ;
-
-                    // get the position from the texture
-                    float numWraps = 2.;
-                    vec4 texturePos = texture(posTexture, vec2(uv1.x, 1. - uv1.y + (1. - frame) / numWraps));
-                    vec4 textureNormal = texture(normalsTexture, vec2(uv1.x, 1. - uv1.y + (1. - frame) / numWraps)) * 2.0 - 1.0;
-					vNormal = textureNormal.xzy;
-                    // translate the position
-                    vec4 translated = vec4(position + texturePos.xzy, 1.0);
-                    vec4 mvPosition = modelViewMatrix * translated;
-                    gl_Position = projectionMatrix * mvPosition;
-                `,
-				},
-				fragmentShader: {
-					common: `
-					#include <common>
-					uniform sampler2D textTexture;
-				`,
-					dithering_fragment: `
-					#include <dithering_fragment>
-					vec4 textColor = texture(textTexture, vUv);
-					gl_FragColor.rgb *= (1. - textColor.rgb *0.9);
-				`,
-				},
-			},
-		)
-
-		this.model.traverseVisible((child) => {
-			if (child.isMesh) {
-				child.material = this.material
-			}
-		})
+	tint(duration = 1) {
+		const { envelope, accent } = themes[style.background]
+		// The heart takes the letter's accent: a red heart vanished on the red envelope.
+		for (const [target, color] of [
+			[this.envelope.material.color, new Color(envelope)],
+			[this.seal.material.color, new Color(`rgb(${accent})`)],
+		])
+			gsap.to(target, { r: color.r, g: color.g, b: color.b, duration, ease: 'power2.inOut' })
 	}
 
-	#createDebug() {
-		const debugFolder = addObjectDebug(this.experience.debug.ui, this.model)
-	}
-
-	play() {
+	/** Brings the envelope to the camera, opens the flap, and resolves once it is open. */
+	open() {
 		play('paper', { rate: 0.95 })
-		let z = 0
-		if (this.experience.sizes.width < 768) {
-			z = this.experience.camera.instance.position.z - 6
-		} else {
-			z = this.experience.camera.instance.position.z - 2
-		}
-		this.scene.attach(this.model)
-		gsap.to(this.model.position, {
-			duration: 2,
-			ease: 'power2.inOut',
-			z,
-			x: 0,
-			y: -0.25,
-			onComplete: () => {
-				this.letter()
-			},
-		})
+		const { scene, sizes, camera } = this.experience
+		scene.attach(this.envelope)
 
 		// Split the start orientation into a yaw (twist around the vertical) and the
-		// heart's tilt (swing). Ease the tilt out while the yaw makes one full turn
-		// to pocket side toward the camera. Tweening Euler angles tumbled (gimbal
+		// heart's tilt (swing). Ease the tilt out while the yaw turns the pocket side
+		// toward the camera, plus one full turn. Tweening Euler angles tumbled (gimbal
 		// lock at y = ±π/2 after attach()), and a single slerp flips the envelope
 		// around a diagonal axis.
 		const up = new Vector3(0, 1, 0)
-		const start = this.model.quaternion.clone()
+		const start = this.envelope.quaternion.clone()
 		const twist = new Quaternion(0, start.y, 0, start.w).normalize()
 		const tilt = start.multiply(twist.clone().invert())
 		const yaw = 2 * Math.atan2(twist.y, twist.w)
@@ -224,120 +133,67 @@ export default class Paper {
 			duration: 2,
 			ease: 'power2.inOut',
 			onUpdate: () =>
-				this.model.quaternion
+				this.envelope.quaternion
 					.slerpQuaternions(tilt, upright, turn.t)
 					.multiply(yawStep.setFromAxisAngle(up, yaw + spin * turn.t)),
 		})
+
+		const z = camera.instance.position.z - (sizes.width < 768 ? 6 : 2)
+		return gsap
+			.to(this.envelope.position, { x: 0, y: -0.25, z, duration: 2, ease: 'power2.inOut' })
+			.then(() => this.#openFlap())
 	}
 
-	letter() {
+	#openFlap() {
 		play('page')
-		const letterBbox = new Box3().setFromObject(this.model)
-		// const letterShape = new Shape()
-		const size = letterBbox.getSize(new Vector3()).addScalar(-0.1)
-		// const radius = 0.02
-		//
-		// letterShape.moveTo(-size.x / 2 + radius, -size.y / 2)
-		// letterShape.lineTo(size.x / 2 - radius, -size.y / 2)
-		// letterShape.quadraticCurveTo(size.x / 2, -size.y / 2, size.x / 2, -size.y / 2 + radius)
-		// letterShape.lineTo(size.x / 2, size.y / 2 - radius)
-		// letterShape.quadraticCurveTo(size.x / 2, size.y / 2, size.x / 2 - radius, size.y / 2)
-		// letterShape.lineTo(-size.x / 2 + radius, size.y / 2)
-		// letterShape.quadraticCurveTo(-size.x / 2, size.y / 2, -size.x / 2, size.y / 2 - radius)
-		// letterShape.lineTo(-size.x / 2, -size.y / 2 + radius)
-		// letterShape.quadraticCurveTo(-size.x / 2, -size.y / 2, -size.x / 2 + radius, -size.y / 2)
-
-		// const letterGeometry = new ShapeGeometry(letterShape)
-		const letterGeometry = new PlaneGeometry(size.x, size.y)
-		// const canvas = document.createElement('canvas')
-		// const context = canvas.getContext('2d')
-		// canvas.width = size.x * 1024
-		// canvas.height = size.y * 1024
-		// context.fillStyle = 'white'
-		// context.fillRect(0, 0, canvas.width, canvas.height)
-		// context.fillStyle = 'black'
-		// context.font = 'italic 48px Pangaia'
-		// context.textAlign = 'center'
-		// context.textBaseline = 'middle'
-		//
-		// const text = wordWrapper("Love isn't something you find, it's something that finds you.", {
-		// 	width: 32,
-		// })
-		//
-		// const lines = text.split('\n')
-		// const lineHeight = 48
-		// const totalTextHeight = lines.length * lineHeight
-		// const startY = (canvas.height - totalTextHeight) / 2 + lineHeight / 2
-		// lines.forEach((line, index) => {
-		// 	context.fillText(line, canvas.width / 2, startY + index * lineHeight)
-		// })
-		const canvasTexture = new CanvasTexture(document.getElementById('paper'))
-		// canvasTexture.flipY = false
-		// The canvas holds sRGB colours; without this the paper colours render washed out.
-		canvasTexture.colorSpace = SRGBColorSpace
-		window.canvasTexture = canvasTexture
-
-		// document.body.appendChild(canvas)
-		// canvas.style.position = 'absolute'
-		// canvas.style.zIndex = 1000
-
-		const letterMaterial = new MeshBasicMaterial({
-			map: canvasTexture,
+		const { scene } = this.experience
+		const size = new Box3().setFromObject(this.envelope).getSize(new Vector3()).addScalar(-0.1)
+		this.card = new Mesh(
+			new PlaneGeometry(size.x, size.y),
 			// Show the paper colours exactly as in the picker, not dimmed by the scene's tone mapping.
-			toneMapped: false,
-		})
-		const centerY = this.model.position.y
-		// Lower the envelope while the flap opens so the open flap stays in frame.
-		const drop = this.flapHeight / 2
-		this.letterMesh = new Mesh(letterGeometry, letterMaterial)
-		this.letterMesh.position.copy(this.model.position)
+			new MeshBasicMaterial({ map: letterTexture, toneMapped: false }),
+		)
+		this.card.position.copy(this.envelope.position)
 		// Inside the envelope: midway between the back panel (x ≈ -0.027) and the
 		// pocket (x ≈ -0.020), in front of the open flap.
-		this.letterMesh.position.z -= 0.0235
-		this.scene.add(this.letterMesh)
+		this.card.position.z -= 0.0235
+		scene.add(this.card)
 
-		gsap.to([this.model.position, this.letterMesh.position], {
-			y: `-=${drop}`,
+		const centerY = this.envelope.position.y
+		// Lower the envelope while the flap opens so the open flap stays in frame.
+		gsap.to([this.envelope.position, this.card.position], {
+			y: `-=${this.flapHeight / 2}`,
 			duration: 1.1,
 			delay: 0.2,
 			ease: 'power2.inOut',
 		})
 		// Positive angle swings the flap toward the camera, then up behind the card.
-		gsap.to(this.flap.rotation, {
-			z: Math.PI,
-			duration: 1.1,
-			delay: 0.2,
-			ease: 'power2.inOut',
-			onComplete: () => {
-				displayPaperText()
-
+		return gsap
+			.to(this.flap.rotation, {
+				z: Math.PI,
+				duration: 1.1,
+				delay: 0.2,
+				ease: 'power2.inOut',
+				// A shade from 2 mm away is gone a few degrees into the lift; any slower and the
+				// dark strip under the flap shows as it opens.
+				onUpdate: () => {
+					this.flapLift.value = MathUtils.smoothstep(this.flap.rotation.z, 0, 0.3)
+				},
+			})
+			.then(() => {
 				// Pull the card halfway out, hold, then drop the envelope away so the
 				// whole card is readable for writing and signing.
 				gsap.timeline()
-					.to(this.letterMesh.position, { y: '+=0.3', duration: 0.9, ease: 'power2.out' })
-					.to(this.model.position, { y: -4, duration: 2, ease: 'power2.in' }, '+=0.8')
-					.to(this.letterMesh.position, { y: centerY, duration: 1.2, ease: 'power2.inOut' }, '<')
-				window.foldLetter = this.fold
-				window.flyLetter = this.fly
-			},
-		})
-		// gsap.to(this.letterMesh.position, {
-		// 	z: '+=1',
-		// 	duration: 1,
-		// 	delay: 1.5,
-		// 	ease: 'power2.inOut',
-		// })
+					.to(this.card.position, { y: '+=0.3', duration: 0.9, ease: 'power2.out' })
+					.to(this.envelope.position, { y: -4, duration: 2, ease: 'power2.in' }, '+=0.8')
+					.to(this.card.position, { y: centerY, duration: 1.2, ease: 'power2.inOut' }, '<')
+			})
 	}
 
-	tintEnvelope = (duration = 1) => {
-		const color = new Color(paperBackgrounds[paperStyle.background].envelope)
-		gsap.to(this.model.material.color, { r: color.r, g: color.g, b: color.b, duration, ease: 'power2.inOut' })
-	}
-
-	// Folds the signed card into a paper plane, then calls onReady.
-	fold = (onReady) => {
+	/** Folds the signed card into a paper plane. */
+	fold() {
 		const update = this.#crease()
-		const mesh = this.letterMesh
+		const mesh = this.card
 		const state = { pose: 0 }
 		const flat = new Quaternion()
 		// Seen from behind and above, nose away and slightly right.
@@ -349,13 +205,10 @@ export default class Paper {
 				mesh.quaternion.slerpQuaternions(flat, pose, state.pose)
 				update(state)
 			},
-			onComplete: onReady,
 		})
 		const step = (name, duration, rate, position, ease = 'power2.inOut') => {
 			state[name] = 0
-			timeline
-				.call(() => play('paper', { rate }), null, position)
-				.to(state, { [name]: 1, duration, ease }, '<')
+			timeline.call(() => play('paper', { rate }), null, position).to(state, { [name]: 1, duration, ease }, '<')
 		}
 
 		step('corners', 0.4, 1.2)
@@ -365,25 +218,29 @@ export default class Paper {
 			.to(state, { pose: 1, duration: 0.8, ease: 'power2.inOut' }, '<')
 			.to(mesh.position, { y: '-=0.1', z: '-=0.5', duration: 0.8, ease: 'power2.inOut' }, '<')
 		step('wings', 0.35, 1.4, '-=0.35', 'back.out(1.6)')
+		return timeline.then()
 	}
 
-	fly = () => {
-		const { position, quaternion, rotation } = this.letterMesh
+	/** Throws the plane away; resolves shortly before it leaves the frame. */
+	fly() {
+		const { position, quaternion, rotation } = this.card
 		const nose = new Vector3(1, 0, 0).applyQuaternion(quaternion)
 		const pull = position.clone().addScaledVector(nose, -0.15)
 		const target = position.clone().addScaledVector(nose, 12).add(new Vector3(0, 1.5, 0))
 
-		gsap.timeline()
-			.to(position, { x: pull.x, y: pull.y, z: pull.z, duration: 0.35, ease: 'power2.out' })
-			.call(() => play('whoosh'))
-			.to(position, { x: target.x, y: target.y, z: target.z, duration: 1.8, ease: 'power2.in' })
-			.to(rotation, { x: '-=0.3', duration: 1.8, ease: 'power1.in' }, '<')
-			.call(() => window.air(), null, '-=0.9')
+		return new Promise((resolve) => {
+			gsap.timeline()
+				.to(position, { x: pull.x, y: pull.y, z: pull.z, duration: 0.35, ease: 'power2.out' })
+				.call(() => play('whoosh'))
+				.to(position, { x: target.x, y: target.y, z: target.z, duration: 1.8, ease: 'power2.in' })
+				.to(rotation, { x: '-=0.3', duration: 1.8, ease: 'power1.in' }, '<')
+				.call(resolve, null, '-=0.9')
+		})
 	}
 
 	// Swaps the flat card for a pre-creased copy and returns its fold(state) updater.
 	#crease() {
-		const mesh = this.letterMesh
+		const mesh = this.card
 		const { width, height } = mesh.geometry.parameters
 		const origami = createOrigami(width, height, paperPlane(width, height))
 		mesh.geometry.dispose()
@@ -416,7 +273,7 @@ function paperBackTexture(aspect) {
 	canvas.width = 1024
 	canvas.height = Math.round(1024 / aspect)
 	const context = canvas.getContext('2d')
-	const { bg, ink } = paperBackgrounds[paperStyle.background]
+	const { bg, ink } = themes[style.background]
 	context.fillStyle = bg
 	context.fillRect(0, 0, canvas.width, canvas.height)
 	context.strokeStyle = `rgba(${ink}, 0.35)`

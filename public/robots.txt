@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://santa-boooble.vercel.app/sitemap.xml
+Sitemap: https://crushboom.residenceprincipale.net/sitemap.xml

@@ -1,89 +1,54 @@
-import Debug from 'core/Debug.js'
-import Sizes from 'core/Sizes.js'
-import Time from 'core/Time.js'
+import { Scene, Timer } from 'three'
 import Camera from 'core/Camera.js'
-import Renderer from './Renderer.js'
-import SceneManager from 'core/SceneManager.js'
-import { Mesh, Scene } from 'three'
 import InteractionManager from 'core/InteractionManager.js'
-import Gimbal from '../utils/Gimball.js'
+import Renderer from 'core/Renderer.js'
+import Gimbal from 'utils/Gimbal.js'
+import World from 'webgl/World.js'
 
 let instance = null
 
 export default class Experience {
-	constructor(_canvas) {
-		// Singleton
-		if (instance) {
-			return instance
-		}
+	/**
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {typeof import('core/Debug.js').default} [Debug] Loaded only with #debug, to keep Tweakpane out of the main bundle.
+	 */
+	constructor(canvas, Debug) {
+		if (instance) return instance
 		instance = this
 
-		// Global access
-		window.experience = this
-
-		// Options
-		this.canvas = _canvas
-
-		// Setup
-		this.sizes = new Sizes()
-		this.time = new Time()
+		this.canvas = canvas
+		this.sizes = {}
+		this.#measure()
+		this.timer = new Timer()
+		this.timer.connect(document)
 		this.scene = new Scene()
-		this.debug = new Debug()
+		this.debug = Debug ? new Debug() : null
 		this.camera = new Camera()
-		this.interactionManager = new InteractionManager(this.camera.instance)
-		this.activeScene = new SceneManager()
 		this.renderer = new Renderer()
+		this.interactionManager = new InteractionManager(this.camera.instance)
 		this.gimbal = new Gimbal()
+		this.world = new World()
 
-		// Resize event
-		this.sizes.on('resize', () => {
-			this.resize()
+		addEventListener('resize', () => {
+			this.#measure()
+			this.camera.resize()
+			this.renderer.resize()
 		})
-
-		// Time tick event
-		this.time.on('tick', () => {
-			this.update()
-		})
+		this.renderer.instance.setAnimationLoop((time) => this.update(time))
 	}
 
-	resize() {
-		this.camera.resize()
-		this.renderer.resize()
+	#measure() {
+		this.sizes.width = innerWidth
+		this.sizes.height = innerHeight
+		this.sizes.pixelRatio = Math.min(devicePixelRatio, 2)
 	}
 
-	update() {
-		if (this.activeScene.update) this.activeScene.update()
-		this.renderer.update()
-		this.debug.update()
-		this.interactionManager.update()
+	update(time) {
+		this.timer.update(time)
 		this.gimbal.update()
-	}
-
-	destroy() {
-		this.sizes.off('resize')
-		this.time.off('tick')
-
-		// Traverse the whole scene
-		this.scene.traverse((child) => {
-			// Test if it's a mesh
-			if (child instanceof Mesh) {
-				child.geometry.dispose()
-
-				// Loop through the material properties
-				for (const key in child.material) {
-					const value = child.material[key]
-
-					// Test if there is a dispose function
-					if (value && typeof value.dispose === 'function') {
-						value.dispose()
-					}
-				}
-			}
-		})
-
-		this.camera.dispose()
-		this.renderer.instance.dispose()
-
-		if (this.debug.active) this.debug.ui.destroy()
+		this.world.update(this.timer.getDelta())
+		this.interactionManager.update()
+		this.renderer.update()
+		this.debug?.update()
 	}
 }

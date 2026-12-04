@@ -1,40 +1,29 @@
+import { NeutralToneMapping, WebGLRenderer } from 'three'
 import Experience from 'core/Experience.js'
-import { CineonToneMapping, PCFSoftShadowMap, SRGBColorSpace, WebGLRenderer } from 'three'
 
 export default class Renderer {
 	constructor() {
 		this.experience = new Experience()
-		this.canvas = this.experience.canvas
-		this.sizes = this.experience.sizes
-		this.scene = this.experience.scene
-		this.camera = this.experience.camera
 
-		this.setInstance()
-	}
-
-	setInstance() {
 		this.instance = new WebGLRenderer({
-			canvas: this.canvas,
+			canvas: this.experience.canvas,
 			powerPreference: 'high-performance',
 			alpha: true,
 			antialias: true,
 		})
-		this.instance.outputColorSpace = SRGBColorSpace
-		this.instance.toneMapping = CineonToneMapping
-		// this.instance.toneMappingExposure = 1.75
-		// this.instance.shadowMap.enabled = true
-		// this.instance.shadowMap.type = PCFSoftShadowMap
+		// Neutral keeps the gold and paper hues true to their base colours, where Cineon shifted them.
+		this.instance.toneMapping = NeutralToneMapping
 		this.instance.setClearColor('#fff', 0)
-		this.instance.setSize(this.sizes.width, this.sizes.height)
-		this.instance.setPixelRatio(Math.min(this.sizes.pixelRatio, 2))
+		this.resize()
 	}
 
 	resize() {
-		this.instance.setSize(this.sizes.width, this.sizes.height)
-		this.instance.setPixelRatio(Math.min(this.sizes.pixelRatio, 2))
+		const { width, height, pixelRatio } = this.experience.sizes
+		this.instance.setSize(width, height)
+		this.instance.setPixelRatio(pixelRatio)
 	}
 
 	update() {
-		this.instance.render(this.scene, this.camera.instance)
+		this.instance.render(this.experience.scene, this.experience.camera.instance)
 	}
 }
