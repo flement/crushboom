@@ -14,7 +14,6 @@ npm run dev
 - [`Threejs`](https://threejs.org/)
 - [`Vite`](https://vitejs.dev/)
 - [`Tweakpane`](https://cocopon.github.io/tweakpane/)
-- [`Glslify`](https://github.com/KusStar/vite-plugin-glslify)
 
 ## Features
 
@@ -24,3 +23,8 @@ npm run dev
 - `Audio management`: Add audios and positional audios with a complete debug panel
 - `Input management`: Minimal input management
 - `addObjectDebug or addMaterialDebug`: Auto debug parameters of a mesh or a material
+
+## Credits
+
+- Gold PBR maps: [Metal048B](https://ambientcg.com/view?id=Metal048B), ambientCG (CC0).
+- Music: "Cinematic Background Waltz" by MusicLFiles, Pixabay Content License.

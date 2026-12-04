@@ -10,25 +10,23 @@
 		"preview": "vite preview"
 	},
 	"dependencies": {
-		"@dimforge/rapier3d-compat": "^0.14.0",
-		"@rive-app/canvas": "^2.25.6",
-		"gsap": "^3.12.7",
-		"three": "^0.172.0",
-		"three-msdf-text-utils": "^1.1.7",
+		"@dimforge/rapier3d-compat": "^0.21.0",
+		"@resvg/resvg-js": "^2.6.2",
+		"gsap": "^3.15.1",
+		"satori": "^0.64.3",
+		"three": "^0.187.0",
 		"word-wrapper": "^1.0.7"
 	},
 	"devDependencies": {
 		"@tweakpane/core": "^2.0.5",
 		"@tweakpane/plugin-essentials": "0.2.1",
-		"@types/three": "^0.172.0",
-		"@vitejs/plugin-basic-ssl": "^1.2.0",
-		"sass-embedded": "^1.83.4",
-		"scss": "^0.2.4",
+		"@types/three": "^0.187.0",
+		"@vitejs/plugin-basic-ssl": "^2.3.0",
+		"sass-embedded": "^1.108.2",
 		"stats.js": "^0.17.0",
 		"tweakpane": "^4.0.5",
-		"tweakpane-plugin-file-import": "^1.1.1",
-		"tweakpane-plugin-media": "^1.0.3",
-		"vite": "^6.0.11",
-		"vite-plugin-glslify": "^2.2.0"
+		"tweakpane-plugin-file-import": "^1.2.0",
+		"tweakpane-plugin-media": "^1.0.8",
+		"vite": "^8.4.0"
 	}
 }

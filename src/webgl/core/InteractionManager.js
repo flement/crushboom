@@ -21,9 +21,9 @@ export default class InteractionManager {
 	}
 
 	#setEvents() {
-		const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-			navigator.userAgent
-		)
+		// Capabilities, not the UA: a desktop browser can spoof a mobile UA.
+		const isMobile =
+			navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches
 		const handleMove = (event) => {
 			if (event.touches) {
 				this.pointer.x = (event.touches[0].clientX / this.sizes.width) * 2 - 1
@@ -97,11 +97,8 @@ export default class InteractionManager {
 		const intersects = this.raycaster.intersectObjects(this.interactiveObjects)
 
 		intersects.forEach((intersect) => {
-			const object = this.interactiveObjects.find(
-				(obj) => {
-					return obj.children.includes(intersect.object) || obj === intersect.object
-				}
-			)
+			// Descendants count: the gold wreath is now a nested glTF scene.
+			const object = this.interactiveObjects.find((obj) => obj.getObjectById(intersect.object.id))
 
 			if (object && !this.intersectsObjects.includes(object)) {
 				this.intersectsObjects.push(object)

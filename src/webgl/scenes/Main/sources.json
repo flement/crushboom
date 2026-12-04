@@ -5,37 +5,28 @@
 		"mapping": "303"
 	},
 	{
-		"name": "ballModel",
-		"path": "models/ball.glb"
+		"name": "heartModel",
+		"path": "models/heart.glb"
 	},
 	{
-		"name": "ballPositionTexture",
-		"path": "textures/ball_offsets.exr"
+		"name": "heartPositionTexture",
+		"path": "textures/heart_positions.exr"
 	},
 	{
-		"name": "ballNormalTexture",
-		"path": "textures/ball_normal.webp"
+		"name": "heartNormalsTexture",
+		"path": "textures/heart_normals.png"
 	},
 	{
 		"name": "armaModel",
 		"path": "models/arma.glb"
 	},
 	{
+		"name": "armaVatModel",
+		"path": "models/arma_vat.glb"
+	},
+	{
 		"name": "armaPositionTexture",
-		"path": "textures/arma_offsets.exr"
-	},
-	{
-		"name": "ballColorTexture",
-		"path": "textures/ball_color.webp",
-		"colorSpace": "srgb"
-	},
-	{
-		"name": "ballRoughnessTexture",
-		"path": "textures/ball_roughness.webp"
-	},
-	{
-		"name": "ballDisplacementTexture",
-		"path": "textures/ball_displacement.webp"
+		"path": "textures/arma_positions.exr"
 	},
 	{
 		"name": "holderModel",
@@ -98,14 +89,15 @@
 	},
 	{
 		"name": "goldColorTexture",
-		"path": "textures/Gold_BaseColor.webp"
-	},
-	{
-		"name": "goldNormalTexture",
-		"path": "textures/Gold_Normal.webp"
+		"path": "textures/Gold_BaseColor.webp",
+		"colorSpace": "srgb"
 	},
 	{
 		"name": "goldRoughnessTexture",
 		"path": "textures/Gold_Roughness.webp"
+	},
+	{
+		"name": "goldBumpTexture",
+		"path": "textures/Gold_Displacement.webp"
 	}
 ]

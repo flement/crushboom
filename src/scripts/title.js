@@ -1,23 +1,24 @@
 import gsap from 'gsap'
-import { displayButton } from './rive'
+import { toggleHoverCursor } from '@/scripts/cursor.js'
 
 const bigTitleElement = document.querySelector('.big-title')
+const skipButton = document.querySelector('.title-skip')
 const titlesContainer = document.querySelector('.big-title .titles')
 const titles = Array.from(titlesContainer.children)
 titles.forEach((title) => {
-	// gsap.set(title, {
-	// 	visibility: 'hidden',
-	// })
-	const letters = title.textContent.split('')
+	const words = title.textContent.split(' ')
 	title.innerHTML = ''
-	letters.forEach((letter) => {
-		const span = document.createElement('span')
-		if (letter !== ' ') {
-			span.style.display = 'inline-block'
+	words.forEach((word, index) => {
+		const wordElement = document.createElement('span')
+		wordElement.className = 'word'
+		for (const letter of word) {
+			const span = document.createElement('span')
+			span.className = 'char'
+			span.textContent = letter
+			wordElement.appendChild(span)
 		}
-		span.style.opacity = 0
-		span.textContent = letter
-		title.appendChild(span)
+		title.appendChild(wordElement)
+		if (index < words.length - 1) title.appendChild(document.createTextNode(' '))
 	})
 })
 
@@ -27,26 +28,68 @@ function delay(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms))
 }
 let step = 0
+let started = false
+let skipped = false
+let finished = false
 export async function createTitle() {
-	await delay(1000)
+	if (started) return
+	started = true
+
+	setupSkipButton()
+
+	await delay(400)
+	if (skipped) return
 	const reverseAnim1 = animateTitle(step)
 	animateStatus(step)
 	step++
-	await delay(1000)
+	await delay(1500)
+	if (skipped) return
 	await reverseAnim1.play()
+	if (skipped) return
 	const reverseAnim2 = animateTitle(step)
 	animateStatus(step)
 	step++
-	await delay(2500)
+	await delay(1500)
+	if (skipped) return
 	await reverseAnim2.play()
+	if (skipped) return
 	const reverseAnim3 = animateTitle(step)
 	animateStatus(step)
-	await delay(2500)
+	await delay(1500)
+	if (skipped) return
 	reverseAnim3.play()
+	await delay(1000)
+	if (skipped) return
+
+	await finishTitle()
+}
+
+function setupSkipButton() {
+	if (!skipButton) return
+
+	skipButton.hidden = false
+	skipButton.addEventListener('mouseenter', () => toggleHoverCursor(true))
+	skipButton.addEventListener('mouseleave', () => toggleHoverCursor(false))
+	skipButton.addEventListener(
+		'click',
+		() => {
+			if (skipped) return
+			skipped = true
+			toggleHoverCursor(false)
+			skipButton.remove()
+			finishTitle()
+		},
+		{ once: true },
+	)
+}
+
+async function finishTitle() {
+	if (finished) return
+	finished = true
+
 	animateClipPath()
-
+	await delay(1000)
 	window.experience.scene.enablePhysics = true
-
 	await delay(2000)
 	window.experience.scene.enableMouseCollider()
 }
@@ -55,16 +98,22 @@ function animateClipPath() {
 	gsap.set(bigTitleElement, {
 		pointerEvents: 'none',
 	})
-	gsap.to(bigTitleElement, {
-		maskSize: '200%',
-		duration: 2,
-		ease: 'power2.in',
-		onComplete: () => {
-			gsap.set(bigTitleElement, {
-				display: 'none',
-			})
+	gsap.fromTo(
+		bigTitleElement,
+		{
+			maskSize: '.1%',
 		},
-	})
+		{
+			maskSize: '200%',
+			duration: 2,
+			ease: 'power2.in',
+			onComplete: () => {
+				gsap.set(bigTitleElement, {
+					display: 'none',
+				})
+			},
+		},
+	)
 }
 
 function animateStatus(index) {
@@ -81,11 +130,9 @@ function animateStatus(index) {
 
 function animateTitle(index) {
 	const title = titles[index]
-	// gsap.set(title, {
-	// 	visibility: 'visible',
-	// })
+	const letters = title.querySelectorAll('.char')
 	gsap.fromTo(
-		title.children,
+		letters,
 		{
 			y: 50,
 			opacity: 0,
@@ -93,15 +140,15 @@ function animateTitle(index) {
 		{
 			opacity: 1,
 			y: 0,
-			stagger: 0.05,
+			stagger: 0.02,
 		},
 	)
 
 	return gsap
-		.to(title.children, {
+		.to(letters, {
 			opacity: 0,
 			y: -50,
-			stagger: 0.05,
+			stagger: 0.02,
 			onComplete: () => {
 				// gsap.set(title, {
 				// 	visibility: 'hidden',

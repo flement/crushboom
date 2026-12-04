@@ -3,9 +3,40 @@
 <head>
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-	<title>Threejs Starter</title>
+	<title>Crushboom - Send a love letter to your crush</title>
+	<meta name="description" content="Write a love letter for your crush, sign it and send the link. Crushboom turns your message into a 3D card your crush can open." />
+	<meta name="robots" content="index, follow, max-image-preview:large" />
+	<link rel="canonical" href="https://santa-boooble.vercel.app/" />
+	<meta name="theme-color" content="#FFEEE7" />
+
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Crushboom" />
+	<meta property="og:locale" content="en_US" />
+	<meta property="og:url" content="https://santa-boooble.vercel.app/" />
+	<meta property="og:title" content="Crushboom - Send a love letter to your crush" />
+	<meta property="og:description" content="Write a love letter for your crush, sign it and send the link. Crushboom turns your message into a 3D card your crush can open." />
+	<meta property="og:image" content="https://santa-boooble.vercel.app/og-cover.png" />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta property="og:image:alt" content="Crushboom, a love letter you can send to your crush" />
+
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="Crushboom - Send a love letter to your crush" />
+	<meta name="twitter:description" content="Write a love letter for your crush, sign it and send the link. Crushboom turns your message into a 3D card your crush can open." />
+	<meta name="twitter:image" content="https://santa-boooble.vercel.app/og-cover.png" />
+
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 	<link rel="stylesheet" href="./style.scss" />
 	<script type="module" src="./script.js" defer></script>
+	<script type="application/ld+json">
+		{
+			"@context": "https://schema.org",
+			"@type": "WebSite",
+			"name": "Crushboom",
+			"url": "https://santa-boooble.vercel.app/",
+			"description": "Write a love letter for your crush, sign it and send the link. Crushboom turns your message into a 3D card your crush can open."
+		}
+	</script>
 </head>
 <body>
 <noscript>
@@ -23,10 +54,37 @@
 		<img src="/star.svg" alt="heart" />
 		<img src="/star.svg" alt="heart" />
 	</div>
-
+	<button class="title-skip" type="button" hidden>Skip intro</button>
 </div>
 <canvas id="webgl"></canvas>
-<canvas id="music_button"></canvas>
+<audio id="music_audio" src="/audio/cinematic-background-waltz-loop-v3.mp3" loop preload="none"></audio>
+<button id="music_button" type="button" aria-label="Toggle sound" aria-pressed="false">
+	<svg viewBox="0 0 80 80" aria-hidden="true">
+		<g class="disc-group">
+			<circle class="disc" cx="40" cy="40" r="31" />
+			<circle class="groove" cx="40" cy="40" r="25.5" />
+			<circle class="groove" cx="40" cy="40" r="21" />
+			<circle class="groove" cx="40" cy="40" r="16.5" />
+			<path class="shine" d="M15.2 33.6 A26 26 0 0 1 27.5 17.6" />
+			<path class="shine shine-low" d="M64.8 46.4 A26 26 0 0 1 52.5 62.4" />
+			<g class="label-group">
+				<circle class="label" cx="40" cy="40" r="7" />
+				<g transform="translate(40 40)">
+					<g class="star">
+						<path d="M0 -5.4 L1.6 -1.67 L5.14 -1.67 L2.57 0.51 L3.18 4.37 L0 2.31 L-3.18 4.37 L-2.57 0.51 L-5.14 -1.67 L-1.6 -1.67 Z" />
+					</g>
+					<g class="cross">
+						<path d="M-3.4 -3.4 L3.4 3.4 M3.4 -3.4 L-3.4 3.4" />
+					</g>
+				</g>
+			</g>
+		</g>
+		<g class="arm-group">
+			<path class="arm" d="M68 22 C64 34 57 46 47 50" />
+			<rect class="arm-head" x="41.5" y="47" width="10" height="5.5" rx="1.4" transform="rotate(-30 46.5 49.5)" />
+		</g>
+	</svg>
+</button>
 <div class="buttons-container">
 	<button class="secondary-button">
 		Write a message to your Crush
@@ -34,6 +92,14 @@
 	<button class="primary-button">
 		Someone is looking for you, open it
 	</button>
+</div>
+<div class="shatter-hint" role="status" aria-live="polite" hidden>
+	<div class="shatter-hint-hearts" aria-hidden="true">
+		<img src="/star.svg" alt="" />
+		<img src="/star.svg" alt="" />
+		<img src="/star.svg" alt="" />
+	</div>
+	<p>Tap the heart 3 times</p>
 </div>
 <div class="loader-container">
 	<div class="loader-wrapper">
@@ -99,6 +165,17 @@
 		</svg>
 	</div>
 </div>
+<div class="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-title" aria-describedby="start-copy">
+	<div class="start-screen-content">
+		<img class="start-screen-heart" src="/star.svg" alt="" />
+		<h2 id="start-title">Open your <em>love letter</em></h2>
+		<p id="start-copy" class="start-screen-copy">Would you like a little music with it?</p>
+		<div class="start-screen-actions">
+			<button type="button" data-sound="on">Start with sound</button>
+			<button type="button" data-sound="off">Start in silence</button>
+		</div>
+	</div>
+</div>
 <div class="cursor-container">
 	<img draggable="false" src="cursor.svg" alt="cursor" class="cursor" />
 	<svg
@@ -127,6 +204,14 @@
 		/>
 	</svg>
 </div>
+<div class="letter-style" hidden>
+	<div class="letter-style-group">
+		<div data-option="background" role="group" aria-label="Paper"></div>
+	</div>
+	<div class="letter-style-group">
+		<div data-option="design" role="group" aria-label="Design"></div>
+	</div>
+</div>
 <div class="paper-canvas">
 	<textarea maxlength="300"></textarea>
 	<input type="text" maxlength="50" />
@@ -139,9 +224,12 @@
 <div class="finish">
 	<div class="center">
 		<h2>Bravo, brave soul! </h2>
-		<p>Your message is sealed and your link is copied. <br> Now, it's Cupid's turn!</p>
+		<p>Your message is sealed and <span class="sent-how">your link is copied</span>. <br> Now, it's Cupid's turn!</p>
 	</div>
-	<p class="credits">Crafted with love by <a href="https://x.com/aurelien_desert" target="_blank">Aurélien Desert</a> & <a href="https://bento.me/flan" target="_blank">Clément Renou</a></p>
+	<div class="finish-credits">
+		<p class="credits">Crafted with love by <a href="https://x.com/aurelien_desert" target="_blank">Aurélien Desert</a> & <a href="https://bento.me/flan" target="_blank">Clément Renou</a></p>
+		<p class="music-credit">Music: "Cinematic Background Waltz" by MusicLFiles (Pixabay)<br>Sound effects: Mixkit</p>
+	</div>
 </div>
 </body>
 </html>

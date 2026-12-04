@@ -1,23 +1,25 @@
 import { defineConfig } from 'vite'
-import glslify from 'vite-plugin-glslify'
 import path from 'path'
 import viteBasicSslPlugin from '@vitejs/plugin-basic-ssl'
+
+const root = import.meta.dirname
 
 export default defineConfig({
 	root: 'src',
 	publicDir: '../public',
 	build: {
 		outDir: '../dist',
+		emptyOutDir: true,
 	},
 	resolve: {
 		alias: {
-			'@': path.resolve(__dirname, 'src'),
-			webgl: path.resolve(__dirname, 'src/webgl'),
-			utils: path.resolve(__dirname, 'src/webgl/utils'),
-			scenes: path.resolve(__dirname, 'src/webgl/scenes'),
-			components: path.resolve(__dirname, 'src/webgl/components'),
-			core: path.resolve(__dirname, 'src/webgl/core'),
+			'@': path.resolve(root, 'src'),
+			webgl: path.resolve(root, 'src/webgl'),
+			utils: path.resolve(root, 'src/webgl/utils'),
+			scenes: path.resolve(root, 'src/webgl/scenes'),
+			components: path.resolve(root, 'src/webgl/components'),
+			core: path.resolve(root, 'src/webgl/core'),
 		},
 	},
-	plugins: [glslify(), viteBasicSslPlugin()],
+	plugins: [viteBasicSslPlugin()],
 })

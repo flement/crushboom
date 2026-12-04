@@ -1,3 +1,5 @@
+import { MathUtils } from 'three'
+
 let cursor = document.querySelector('.cursor-container')
 export default function createCursor() {
 	cursorLerp(cursor)
@@ -8,17 +10,32 @@ function cursorLerp(cursor) {
 		mouseY = 0,
 		cursorX = 0,
 		cursorY = 0
-	const speed = 0.2
+	let hasMoved = false
+	const speed = 0.1
 
 	addEventListener('mousemove', (event) => {
 		mouseX = event.clientX
 		mouseY = event.clientY
+
+		if (!hasMoved) {
+			hasMoved = true
+			cursorX = mouseX
+			cursorY = mouseY
+			cursor.classList.add('is-visible')
+		}
 	})
 
+	let last = performance.now()
+
 	function animate() {
-		cursorX += (mouseX - cursorX) * speed
-		cursorY += (mouseY - cursorY) * speed
+		const now = performance.now()
+		const delta = (now - last) / 10
+		last = now
+		cursorX += (mouseX - cursorX) * speed * delta
+		cursorY += (mouseY - cursorY) * speed * delta
+		const scale = MathUtils.clamp(1 - (Math.abs(cursorX - mouseX) / 1000) * delta * 2, 0.75, 1)
 		cursor.style.transform = `translate(${cursorX}px, ${cursorY}px)`
+		Array.from(cursor.children).forEach((child) => (child.style.transform = `scale(${scale})`))
 		requestAnimationFrame(animate)
 	}
 

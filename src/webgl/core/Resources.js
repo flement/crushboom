@@ -14,10 +14,9 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader'
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader'
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
-import { setProgress } from '@/scripts/rive'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { setProgress } from '@/scripts/ui'
 import gsap from 'gsap'
-import { createTitle } from '@/scripts/title.js'
 
 export default class Resources extends EventEmitter {
 	constructor(sources) {
@@ -92,7 +91,7 @@ export default class Resources extends EventEmitter {
 		this.loaders.audioLoader = new AudioLoader()
 		this.loaders.fbxLoader = new FBXLoader()
 		this.loaders.exrLoader = new EXRLoader()
-		this.loaders.rgbeLoader = new RGBELoader()
+		this.loaders.hdrLoader = new HDRLoader()
 	}
 
 	startLoading() {
@@ -119,7 +118,7 @@ export default class Resources extends EventEmitter {
 				fbx: this.loaders.fbxLoader,
 				//hdri
 				exr: this.loaders.exrLoader,
-				hdr: this.loaders.rgbeLoader,
+				hdr: this.loaders.hdrLoader,
 				//textures
 				png: this.loaders.textureLoader,
 				jpg: this.loaders.textureLoader,
@@ -181,7 +180,6 @@ export default class Resources extends EventEmitter {
 				this.trigger('ready')
 
 				gsap.to('.loader-container', { autoAlpha: 0, duration: 1, ease: 'power1.in' })
-				createTitle()
 			}, 1000)
 		}
 	}

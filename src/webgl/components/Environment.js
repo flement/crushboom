@@ -1,8 +1,6 @@
 import Experience from 'core/Experience.js'
-import { EquirectangularReflectionMapping, PMREMGenerator, RectAreaLight, SpotLight } from 'three'
-import { DirectionalLight, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { DirectionalLight, EquirectangularReflectionMapping, PMREMGenerator } from 'three'
 import addObjectDebug from 'utils/addObjectDebug.js'
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 
 export default class Environment {
 	constructor() {
@@ -19,65 +17,37 @@ export default class Environment {
 			})
 		}
 
-		this.setSunLight()
+		this.setKeyLights()
 		this.setEnvironmentMap()
 	}
 
-	setSunLight() {
-		RectAreaLightUniformsLib.init()
-		this.sunLight = new RectAreaLight('#ffffff', 4)
-		this.sunLight.position.set(-12, 4, -4)
-		this.sunLight.lookAt(0, 0, 0)
-		this.sunLight.name = 'sunLight'
-		this.scene.add(this.sunLight)
+	setKeyLights() {
+		this.keyLight = new DirectionalLight(0xfff1e6, 1.8)
+		this.keyLight.position.set(4, 6, 5)
+		this.keyLight.name = 'keyLight'
+		this.scene.add(this.keyLight)
 
-		this.backLight = new RectAreaLight('#ffffff', 10)
-		this.backLight.position.set(15, -0, 2)
-		this.backLight.lookAt(0, 0, 0)
-		this.backLight.name = 'backLight'
-		this.scene.add(this.backLight)
+		this.rimLight = new DirectionalLight(0xff5a7a, 0.8)
+		this.rimLight.position.set(-4, 2, -5)
+		this.rimLight.name = 'rimLight'
+		this.scene.add(this.rimLight)
 
-		// Debug
 		if (this.debug.active) {
-			const debugFolder = addObjectDebug(this.environmentDebugFolder, this.sunLight)
-			addObjectDebug(this.environmentDebugFolder, this.backLight)
+			addObjectDebug(this.environmentDebugFolder, this.keyLight)
+			addObjectDebug(this.environmentDebugFolder, this.rimLight)
 		}
 	}
 
 	setEnvironmentMap() {
 		this.environmentMap = {}
-		// this.environmentMap.intensity = 2
 		this.environmentMap.texture = this.resources.items.environmentMapTexture
-		// this.environmentMap.texture.encoding = SRGBColorSpace
-		// this.environmentMap.texture.mapping = EquirectangularReflectionMapping
+		this.environmentMap.texture.mapping = EquirectangularReflectionMapping
 
 		const pmremGenerator = new PMREMGenerator(this.experience.renderer.instance)
 		const envMap = pmremGenerator.fromEquirectangular(this.environmentMap.texture).texture
-		this.environmentMap.texture.dispose()
+		pmremGenerator.compileEquirectangularShader()
 
 		this.scene.environment = envMap
-		// this.scene.background = this.environmentMap.texture
-
-		// this.environmentMap.updateMaterials = () => {
-		// 	this.scene.traverse((child) => {
-		// 		if (child instanceof Mesh && child.material instanceof MeshStandardMaterial) {
-		// 			child.material.envMap = this.environmentMap.texture
-		// 			child.material.envMapIntensity = this.environmentMap.intensity
-		// 			child.material.needsUpdate = true
-		// 		}
-		// 	})
-		// }
-		// this.environmentMap.updateMaterials()
-
-		// Debug
-		// if (this.debug.active) {
-		// 	this.environmentDebugFolder.addBinding(this.environmentMap, 'intensity', {
-		// 		min: 0,
-		// 		max: 4,
-		// 		step: 0.001,
-		// 		label: 'envMapIntensity',
-		// 	})
-		// 	// .on('change', this.environmentMap.updateMaterials)
-		// }
+		this.scene.environmentIntensity = 0.65
 	}
 }
