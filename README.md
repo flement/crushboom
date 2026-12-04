@@ -5,8 +5,8 @@ Write a love letter, sign it, fold it into a paper plane and send the link. The 
 ## Usage
 
 ```bash
-pnpm install
-pnpm dev
+bun install
+bun dev
 ```
 
 Add `#debug` to the URL for the Tweakpane panel and render stats (loaded only in that case).
@@ -16,7 +16,7 @@ Add `#debug` to the URL for the Tweakpane panel and render stats (loaded only in
 - `src/script.js`: the whole visit, step by step.
 - `src/scripts/`: DOM side (letter canvas and style picker, buttons and screens, intro, cursor, sounds).
 - `src/webgl/World.js`: loads `sources.json`, then builds the heart, the envelope and the background text.
-- `api/`: link previews (Open Graph page and image), served with `dist/` by `server.js` (`pnpm build && pnpm start`).
+- `api/`: link previews (Open Graph page and image), served with `dist/` by `server.js` (`bun run build && bun start`).
 
 ## Assets
 
