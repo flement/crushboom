@@ -10,7 +10,7 @@ import {
 	setCaret,
 	showLetterText,
 } from './scripts/letter.js'
-import { play } from './scripts/sound.js'
+import { chime, play, startMusic } from './scripts/sound.js'
 import { playIntro } from './scripts/title.js'
 import createUi, {
 	ask,
@@ -21,7 +21,6 @@ import createUi, {
 	shareLink,
 	showFinish,
 	showShatterHint,
-	startMusic,
 } from './scripts/ui.js'
 
 main()
@@ -36,11 +35,9 @@ async function main() {
 	createUi()
 	setGlow(0)
 
-	const permissionButton = document.querySelector('.permission')
-	permissionButton.addEventListener('click', () => {
-		experience.gimbal.enable().catch(console.warn)
-		document.querySelector('.permission-container').remove()
-	})
+	// iOS only grants the gyroscope inside a tap, and the start screen is the first one.
+	for (const button of document.querySelectorAll('.start-screen button'))
+		button.addEventListener('click', () => experience.gimbal.enable().catch(() => {}))
 
 	await world.ready
 	const { heart, paper, text } = world
@@ -53,9 +50,13 @@ async function main() {
 		gsap.delayedCall(1, () => heart.followPointer())
 	})
 
-	await ask(null, { onClick: startMusic })
+	await ask(null, {
+		onClick: () => {
+			startMusic()
+			play('open')
+		},
+	})
 	text.swap('Shatter the Heart to uncover a Mystery..', ['shatter'])
-	play('open')
 	gsap.delayedCall(2.1, showShatterHint)
 	await heart.breakOnTaps((taps) => {
 		setShatterProgress(taps)
@@ -64,6 +65,8 @@ async function main() {
 
 	await paper.open()
 	showLetterText()
+	chime(880)
+	chime(1318.5, { delay: 0.12, volume: 0.06 })
 	await ask('Write a message !', { onClick: editMessage })
 	setCaret('message')
 	await ask('Sign !', { delay: 1, onClick: editAuthor })
@@ -72,8 +75,9 @@ async function main() {
 	setCaret(null)
 
 	text.swap('Now, send it to your... crush !', ['crush'], 0.8)
+	const link = letterUrl()
 	await paper.fold()
-	const url = letterUrl()
+	const url = await link
 	const how = await shareLink(url)
 	world.sky.show(paper.card, await paper.fly())
 	text.swap("Somewhere out there, it's finding its way.", ['way'])

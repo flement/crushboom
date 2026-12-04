@@ -14,5 +14,7 @@
 	{ "name": "envelopeModel", "path": "models/letter.glb" },
 	{ "name": "envelopeAo", "path": "textures/envelope_ao.webp", "flipY": false },
 	{ "name": "envelopeAoClosed", "path": "textures/envelope_ao_closed.webp", "flipY": false },
-	{ "name": "paperGrain", "path": "textures/paper_grain.webp" }
+	{ "name": "paperGrain", "path": "textures/paper_grain.webp" },
+	{ "name": "titleFont", "path": "fonts/pangaia-italic-msdf.json" },
+	{ "name": "titleAtlas", "path": "fonts/pangaia-italic-msdf.png" }
 ]

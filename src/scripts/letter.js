@@ -1,6 +1,7 @@
 import gsap from 'gsap'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import wordWrapper from 'word-wrapper'
+import { isTouch } from 'core/InteractionManager.js'
 import { toggleHoverCursor } from './cursor.js'
 import { packLetter, unpackLetter } from './link.js'
 import { play } from './sound.js'
@@ -22,7 +23,10 @@ const designs = ['plain', 'frame', 'hearts', 'lines']
 
 const params = new URLSearchParams(location.search)
 // ?m=&a=&b=&d= is the format of links shared before ?l=.
-const shared = unpackLetter(params.get('l')) ?? {
+// The server inlines the meta for short links (/<id>).
+const shared = unpackLetter(
+	params.get('l') ?? document.querySelector('meta[name="letter"]')?.content,
+) ?? {
 	background: params.get('b'),
 	design: params.get('d'),
 	author: decodeParam(params.get('a') ?? ''),
@@ -39,11 +43,14 @@ if (shared.message && shared.author) {
 	document.title = `A love letter from ${letter.author || 'someone'} - Crushboom`
 }
 
+// Every keystroke, caret blink and fly-away frame re-uploads the whole canvas: 24 MB at 2x,
+// right as the phone keyboard opens. A phone shows the card under 1x anyway.
+const RESOLUTION = isTouch ? 1 : 2
 const canvas = document.createElement('canvas')
-canvas.width = WIDTH * 2
-canvas.height = HEIGHT * 2
+canvas.width = WIDTH * RESOLUTION
+canvas.height = HEIGHT * RESOLUTION
 const context = canvas.getContext('2d')
-context.scale(2, 2)
+context.scale(RESOLUTION, RESOLUTION)
 export const letterTexture = new CanvasTexture(canvas)
 // The canvas holds sRGB colours; without this the paper colours render washed out.
 letterTexture.colorSpace = SRGBColorSpace
@@ -302,6 +309,10 @@ function onType(field, key) {
 }
 messageField.addEventListener('input', () => onType(messageField, 'message'))
 authorField.addEventListener('input', () => onType(authorField, 'author'))
+// The keyboard's Done key folds the letter, like the button under it.
+authorField.addEventListener('keydown', (event) => {
+	if (event.key === 'Enter' && !event.isComposing) document.querySelector('.primary-button').click()
+})
 // Arrow keys, shift-select and select-all move the selection without an input event.
 document.addEventListener('selectionchange', render)
 
@@ -478,8 +489,23 @@ export function closeEditor() {
 	gsap.to(picker, { autoAlpha: 0, y: -16, onComplete: () => (picker.hidden = true) })
 }
 
-export function letterUrl() {
-	return `${location.origin}/?l=${packLetter({ ...style, ...letter })}`
+/** Screen band, in CSS px, left to the card between the style picker and the buttons. */
+export function cardBand() {
+	// Measured even while hidden, so the card does not jump when the picker shows.
+	const { hidden } = picker
+	picker.hidden = false
+	const top = picker.offsetTop + picker.offsetHeight
+	picker.hidden = hidden
+	const bottom = document.querySelector('.buttons-container').getBoundingClientRect().top
+	return { top: top + 16, bottom: bottom - 16 }
+}
+
+// Falls back to the long link when the server cannot store the letter (vite dev, rate limit, outage).
+export async function letterUrl() {
+	const packed = packLetter({ ...style, ...letter })
+	const response = await fetch('/api/letter', { method: 'POST', body: packed }).catch(() => null)
+	if (response?.status === 201) return `${location.origin}/${await response.text()}`
+	return `${location.origin}/?l=${packed}`
 }
 
 function decodeParam(text) {

@@ -33,14 +33,28 @@ export default class Experience {
 			this.#measure()
 			this.camera.resize()
 			this.renderer.resize()
+			this.#fitKeyboard()
 		})
+		// Mobile keyboards shrink the visual viewport only, frame by frame as they slide in.
+		// Resizing the canvas reallocates its GPU buffers each time, so only the buttons and the card move.
+		visualViewport.addEventListener('resize', () => this.#fitKeyboard())
+		this.#fitKeyboard()
 		this.renderer.instance.setAnimationLoop((time) => this.update(time))
 	}
 
 	#measure() {
 		this.sizes.width = innerWidth
 		this.sizes.height = innerHeight
-		this.sizes.pixelRatio = Math.min(devicePixelRatio, 2)
+		// Capped at 2, a 3x phone stretched the canvas and the 3D text came out jagged.
+		this.sizes.pixelRatio = Math.min(devicePixelRatio, 3)
+	}
+
+	#fitKeyboard() {
+		// Height left above the keyboard; scale cancels pinch zoom.
+		const visible = Math.min(innerHeight, Math.round(visualViewport.height * visualViewport.scale))
+		document.documentElement.style.setProperty('--keyboard', `${innerHeight - visible}px`)
+		document.documentElement.classList.toggle('short-screen', visible < 600)
+		this.world.paper?.refit()
 	}
 
 	update(time) {

@@ -1,18 +1,15 @@
 import gsap from 'gsap'
 import { lerp } from 'three/src/math/MathUtils.js'
 import { toggleHoverCursor } from './cursor.js'
-import { isSoundEnabled, play, setSoundEnabled } from './sound.js'
+import { isSoundEnabled, play, setSoundEnabled, startMusic } from './sound.js'
 
 const primaryButton = document.querySelector('.primary-button')
-const music = document.getElementById('music_audio')
 const musicButton = document.getElementById('music_button')
 const shatterHint = document.querySelector('.shatter-hint')
 const startScreen = document.querySelector('.start-screen')
 const wave = document.querySelector('.wave')
 
-const MUSIC_VOLUME = 0.35
 let loadProgress = 0
-let musicStarted = false
 let shatterStep = 0
 
 export default function createUi() {
@@ -27,41 +24,18 @@ export function hoverCursorOn(element) {
 	element.addEventListener('mouseleave', () => toggleHoverCursor(false))
 }
 
-export function startMusic() {
-	if (musicStarted || !isSoundEnabled()) return
-	musicStarted = true
-	music.volume = 0
-	music
-		.play()
-		.then(() => gsap.to(music, { volume: MUSIC_VOLUME, duration: 2 }))
-		.catch(() => (musicStarted = false))
-}
-
-function stopMusic(duration) {
-	gsap.to(music, { volume: 0, duration, onComplete: () => music.pause() })
-}
-
 function setupMusicButton() {
-	music.addEventListener('play', () => {
-		musicButton.classList.add('is-playing')
-		musicButton.setAttribute('aria-pressed', 'true')
-	})
-	music.addEventListener('pause', () => {
-		musicButton.classList.remove('is-playing')
-		musicButton.setAttribute('aria-pressed', 'false')
-	})
 	musicButton.addEventListener('click', () => {
-		setSoundEnabled(music.paused)
-		if (music.paused) {
-			musicStarted = true
-			music.volume = 0
-			music
-				.play()
-				.then(() => gsap.to(music, { volume: MUSIC_VOLUME, duration: 1 }))
-				.catch(() => {})
-		} else stopMusic(0.5)
+		setSoundEnabled(!isSoundEnabled())
+		startMusic()
+		syncMusicButton()
 		gsap.fromTo(musicButton, { scale: 0.9 }, { scale: 1, duration: 0.4, ease: 'back.out(2)' })
 	})
+}
+
+function syncMusicButton() {
+	musicButton.classList.toggle('is-playing', isSoundEnabled())
+	musicButton.setAttribute('aria-pressed', String(isSoundEnabled()))
 }
 
 /** Resolves once the visitor picks "with sound" or "in silence" on the start screen. */
@@ -73,8 +47,8 @@ export function chooseSound() {
 			startScreen.removeEventListener('click', onClick)
 
 			setSoundEnabled(button.dataset.sound === 'on')
-			if (isSoundEnabled()) startMusic()
-			else if (!music.paused) stopMusic(0.3)
+			startMusic()
+			syncMusicButton()
 
 			gsap.set(startScreen, { pointerEvents: 'none' })
 			gsap.to(startScreen, { autoAlpha: 0, duration: 0.5, onComplete: () => (startScreen.style.display = 'none') })
@@ -143,7 +117,7 @@ function sendLink(url) {
 	// share() must run synchronously in the click to keep the user activation.
 	return navigator.share
 		? navigator
-				.share({ title: 'Crushboom', text: 'Someone wrote you a love letter', url })
+				.share({ title: 'Crushboom', url })
 				.then(
 					() => 'shared',
 					(error) => (error.name === 'AbortError' ? Promise.reject(error) : copy()),

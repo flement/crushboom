@@ -1,10 +1,13 @@
 import gsap from 'gsap'
 import { toggleHoverCursor } from './cursor.js'
+import { chime, play } from './sound.js'
 import { hoverCursorOn } from './ui.js'
 
 const bigTitle = document.querySelector('.big-title')
 const skipButton = document.querySelector('.title-skip')
 const titles = Array.from(document.querySelectorAll('.big-title .title'))
+// E5, A5, C6: climbing the music's A minor chord, one per title.
+const TITLE_NOTES = [659.25, 880, 1046.5]
 const statusMarks = document.querySelector('.big-title .status').children
 
 // Split each title into word and letter spans so letters can stagger in.
@@ -38,6 +41,8 @@ export function playIntro() {
 			toggleHoverCursor(false)
 			skipButton.remove()
 			gsap.set(bigTitle, { pointerEvents: 'none' })
+			// The whoosh peaks about 1 s in; delay it onto the end of the 2 s mask opening.
+			play('whoosh', { delay: 0.85, volume: 0.3 })
 			gsap.fromTo(
 				bigTitle,
 				{ maskSize: '.1%' },
@@ -73,6 +78,7 @@ export function playIntro() {
 function showTitle(title, index) {
 	gsap.to(statusMarks, { width: 40, duration: 0.5 })
 	gsap.to(statusMarks[index], { width: 60, duration: 0.5 })
+	chime(TITLE_NOTES[index], { volume: 0.08, decay: 2.8 })
 	const letters = title.querySelectorAll('.char')
 	gsap.fromTo(letters, { y: 50, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.02 })
 	return gsap.to(letters, { y: -50, opacity: 0, stagger: 0.02 }).pause()

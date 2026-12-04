@@ -1,4 +1,4 @@
-import { LoadingManager, TextureLoader } from 'three'
+import { FileLoader, LoadingManager, TextureLoader } from 'three'
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -17,6 +17,7 @@ export default async function loadResources(sources, onProgress) {
 		glb: new GLTFLoader(manager),
 		exr: new EXRLoader(manager),
 		hdr: new HDRLoader(manager),
+		json: new FileLoader(manager).setResponseType('json'),
 		png: textureLoader,
 		webp: textureLoader,
 	}

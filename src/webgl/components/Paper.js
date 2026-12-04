@@ -21,8 +21,11 @@ import {
 } from 'three'
 import Experience from 'core/Experience.js'
 import createOrigami, { paperPlane } from 'utils/origami.js'
-import { letterTexture, setCardPicker, style, themes } from '@/scripts/letter.js'
+import { cardBand, letterTexture, setCardPicker, style, themes } from '@/scripts/letter.js'
 import { play } from '@/scripts/sound.js'
+
+// Crisp crinkles in paper-rustle.mp3, each 0.04 s after its offset.
+const CRINKLES = [0.08, 0.62, 0.86, 1.14]
 
 /** The envelope hidden in the heart, the card inside it, and the paper plane the card folds into. */
 export default class Paper {
@@ -109,9 +112,15 @@ export default class Paper {
 
 	/** Brings the envelope to the camera, opens the flap, and resolves once it is open. */
 	open() {
-		play('paper', { rate: 0.95 })
-		const { scene, sizes, camera } = this.experience
+		// Lands the whoosh's peak on the middle of the 2 s flight, where it moves fastest.
+		play('whoosh', { offset: 0.2, rate: 0.85, volume: 0.3 })
+		const { scene } = this.experience
 		scene.attach(this.envelope)
+		// Card size once the envelope lands upright, facing the camera.
+		const landing = this.envelope.quaternion.clone()
+		this.envelope.rotation.set(0, -Math.PI / 2, 0)
+		this.cardSize = new Box3().setFromObject(this.envelope).getSize(new Vector3()).addScalar(-0.1)
+		this.envelope.quaternion.copy(landing)
 
 		// Split the start orientation into a yaw (twist around the vertical) and the
 		// heart's tilt (swing). Ease the tilt out while the yaw turns the pocket side
@@ -139,18 +148,18 @@ export default class Paper {
 					.multiply(yawStep.setFromAxisAngle(up, yaw + spin * turn.t)),
 		})
 
-		const z = camera.instance.position.z - (sizes.width < 768 ? 6 : 2)
+		const { y, z } = this.#frame()
 		return gsap
-			.to(this.envelope.position, { x: 0, y: -0.25, z, duration: 2, ease: 'power2.inOut' })
+			.to(this.envelope.position, { x: 0, y, z, duration: 2, ease: 'power2.inOut' })
 			.then(() => this.#openFlap())
 	}
 
 	#openFlap() {
-		play('page')
+		// Skips the first crinkle so the flap opens on a soft rustle.
+		play('paper', { offset: 0.2, duration: 1.1, volume: 0.35, delay: 0.2 })
 		const { scene } = this.experience
-		const size = new Box3().setFromObject(this.envelope).getSize(new Vector3()).addScalar(-0.1)
 		this.card = new Mesh(
-			new PlaneGeometry(size.x, size.y),
+			new PlaneGeometry(this.cardSize.x, this.cardSize.y),
 			// Show the paper colours exactly as in the picker, not dimmed by the scene's tone mapping.
 			new MeshBasicMaterial({ map: letterTexture, toneMapped: false }),
 		)
@@ -192,15 +201,48 @@ export default class Paper {
 			.then(() => {
 				// Pull the card halfway out, hold, then drop the envelope away so the
 				// whole card is readable for writing and signing.
+				play('page', { offset: 0.2 })
 				gsap.timeline()
 					.to(this.card.position, { y: '+=0.3', duration: 0.9, ease: 'power2.out' })
 					.to(this.envelope.position, { y: -4, duration: 2, ease: 'power2.in' }, '+=0.8')
 					.to(this.card.position, { y: centerY, duration: 1.2, ease: 'power2.inOut' }, '<')
+					.call(() => {
+						this.framed = true
+						// The keyboard may have opened while the card was still sliding out.
+						this.refit()
+					})
 			})
 	}
 
 	/** Folds the signed card into a paper plane. */
+	/** Distance and height that fit the card on screen between the style picker and the buttons. */
+	#frame() {
+		const { camera, sizes } = this.experience
+		const band = cardBand()
+		const bandHeight = Math.max(band.bottom - band.top, sizes.height * 0.3)
+		const viewHeight = 2 * Math.tan(MathUtils.degToRad(camera.instance.fov / 2))
+		// 2 is the desktop framing; narrow or short screens push the card back until it fits.
+		const distance = Math.max(
+			2,
+			(this.cardSize.x * sizes.height) / (0.9 * sizes.width * viewHeight),
+			(this.cardSize.y * sizes.height) / (bandHeight * viewHeight),
+		)
+		const worldPerPixel = (distance * viewHeight) / sizes.height
+		return {
+			y: camera.target.y + (sizes.height / 2 - band.top - bandHeight / 2) * worldPerPixel,
+			z: camera.instance.position.z - distance,
+		}
+	}
+
+	/** Keeps the card in frame while the viewport changes, such as the keyboard opening. */
+	refit() {
+		if (!this.framed) return
+		const { y, z } = this.#frame()
+		gsap.to(this.card.position, { y, z: z - 0.0235, duration: 0.4, ease: 'power2.out', overwrite: true })
+	}
+
 	fold() {
+		this.framed = false
 		const update = this.#crease()
 		const mesh = this.card
 		const state = { pose: 0 }
@@ -215,9 +257,14 @@ export default class Paper {
 				update(state)
 			},
 		})
+		let creases = 0
+		// Each crease lands on the fold settling flat: a crinkle from the rustle, cued to the step's end.
 		const step = (name, duration, rate, position, ease = 'power2.inOut') => {
 			state[name] = 0
-			timeline.call(() => play('paper', { rate }), null, position).to(state, { [name]: 1, duration, ease }, '<')
+			const offset = CRINKLES[creases++ % CRINKLES.length]
+			timeline
+				.call(() => play('paper', { rate, offset, duration: 0.3, delay: duration - 0.05 }), null, position)
+				.to(state, { [name]: 1, duration, ease }, '<')
 		}
 
 		step('corners', 0.4, 1.2)
@@ -242,10 +289,11 @@ export default class Paper {
 		const launch = position.clone().addScaledVector(nose, distance)
 		const duration = 0.6
 
+		// The whoosh peaks about 0.9 s after this offset: as the plane leaves the frame.
+		play('whoosh', { offset: 0.15 })
 		return gsap
 			.timeline()
 			.to(position, { x: pull.x, y: pull.y, z: pull.z, duration: 0.35, ease: 'power2.out' })
-			.call(() => play('whoosh'))
 			.to(position, { x: launch.x, y: launch.y, z: launch.z, duration, ease: 'power2.in' })
 			.to(rotation, { x: '-=0.15', duration, ease: 'power1.in' }, '<')
 			.then(() => (2 * distance) / duration)

@@ -22,7 +22,7 @@ export default class World {
 		this.environment = new Environment(resources)
 		this.heart = new Heart(resources, this.physics)
 		this.paper = new Paper(resources, this.heart)
-		this.text = new Text()
+		this.text = new Text(resources)
 		this.sky = new Sky()
 		await this.#compile()
 	}

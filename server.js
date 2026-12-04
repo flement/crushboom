@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
+import letter, { findLetter, isLetterId } from './api/letter.js'
 import og from './api/og.js'
 import page from './api/page.js'
 
@@ -58,14 +59,22 @@ createServer(async (req, res) => {
 			return await og(req, res)
 		}
 
-		if (url.pathname === '/' && ['l', 'm', 'a'].some((key) => url.searchParams.has(key))) {
-			const response = await page(new Request(url))
+		if (url.pathname === '/api/letter') return await letter(req, res)
+
+		const sendPage = async (packed) => {
+			const response = await page(new Request(url), packed)
 			res.writeHead(response.status, Object.fromEntries(response.headers))
-			return res.end(Buffer.from(await response.arrayBuffer()))
+			res.end(Buffer.from(await response.arrayBuffer()))
+		}
+
+		if (url.pathname === '/' && ['l', 'm', 'a'].some((key) => url.searchParams.has(key))) {
+			return await sendPage()
 		}
 
 		const pathname = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname
 		if (await serveFile(req, res, pathname)) return
+		const packed = isLetterId(url.pathname.slice(1)) && findLetter(url.pathname.slice(1))
+		if (packed) return await sendPage(packed)
 		res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found')
 	} catch (error) {
 		console.error(error)

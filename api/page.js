@@ -31,9 +31,10 @@ function setMeta(html, attr, key, value) {
 	)
 }
 
-export default async function handler(request) {
+// packed: a letter stored under a short link, in the ?l= format.
+export default async function handler(request, packed = undefined) {
 	const url = new URL(request.url)
-	const letter = unpackLetter(url.searchParams.get('l'))
+	const letter = unpackLetter(packed ?? url.searchParams.get('l'))
 	if (!letter && !url.searchParams.has('m') && !url.searchParams.has('a')) {
 		return new Response('Not found', { status: 404 })
 	}
@@ -41,8 +42,8 @@ export default async function handler(request) {
 	const author = clamp(letter ? letter.author : decode(url.searchParams.get('a')), 50)
 
 	const origin = url.origin
-	const pageUrl = `${origin}/${url.search}`
-	const imageUrl = `${origin}/api/og${url.search}`
+	const pageUrl = `${origin}${url.pathname}${url.search}`
+	const imageUrl = `${origin}/api/og${packed ? `?${new URLSearchParams({ l: packed })}` : url.search}`
 
 	const title = author
 		? `A love letter from ${author} - Crushboom`
@@ -64,6 +65,11 @@ export default async function handler(request) {
 	html = setMeta(html, 'name', 'twitter:title', ogTitle)
 	html = setMeta(html, 'name', 'twitter:description', description)
 	html = setMeta(html, 'name', 'twitter:image', imageUrl)
+	if (packed)
+		html = html.replace(
+			'</head>',
+			`<meta name="letter" content="${escapeHtml(packed)}" />\n</head>`,
+		)
 
 	return new Response(html, {
 		headers: {
