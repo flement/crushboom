@@ -74,8 +74,8 @@ async function main() {
 	text.swap('Now, send it to your... crush !', ['crush'], 0.8)
 	await paper.fold()
 	const how = await shareLink(letterUrl())
-	await paper.fly()
-	await text.leave()
+	world.sky.show(paper.card, await paper.fly())
+	text.swap("Somewhere out there, it's finding its way.", ['way'], -0.7)
 	play('success')
 	showFinish(how)
 }

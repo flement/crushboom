@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import Environment from 'components/Environment.js'
 import Heart from 'components/Heart.js'
 import Paper from 'components/Paper.js'
+import Sky from 'components/Sky.js'
 import Text from 'components/Text.js'
 import Experience from 'core/Experience.js'
 import loadResources from 'core/loadResources.js'
@@ -22,6 +23,7 @@ export default class World {
 		this.heart = new Heart(resources, this.physics)
 		this.paper = new Paper(resources, this.heart)
 		this.text = new Text()
+		this.sky = new Sky()
 		await this.#compile()
 	}
 
@@ -38,5 +40,6 @@ export default class World {
 		const { gimbal } = this.experience
 		if (gimbal.isEnable) this.physics.world.gravity = { x: -gimbal.yaw * 5, y: -9.81, z: 0 }
 		this.physics.update(delta)
+		this.sky.update(delta)
 	}
 }

@@ -859,33 +859,27 @@ h1 {
 	position: fixed;
 	inset: 0;
 	display: flex;
-	justify-content: center;
+	flex-direction: column;
+	justify-content: flex-end;
 	align-items: center;
+	gap: 28px;
+	padding: 0 24px max(24px, env(safe-area-inset-bottom));
 	font-family: var(--title-font), serif;
 	color: #1d1d1d;
 	visibility: hidden;
+	pointer-events: none;
 
-	.center {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		font-size: 48px;
+	.finish-caption {
+		color: #6b4b45;
+		font-size: 18px;
+		font-style: italic;
+		line-height: 1.4;
 		text-align: center;
 		text-wrap: balance;
-
-		h2 {
-			font-size: 96px;
-		}
 	}
 
 	.finish-credits {
-		position: absolute;
-		bottom: max(24px, env(safe-area-inset-bottom));
-		left: 50%;
-		transform: translateX(-50%);
-		width: max-content;
-		max-width: calc(100% - 48px);
+		pointer-events: auto;
 		text-align: center;
 		font-size: 12px;
 		line-height: 1.5;
@@ -913,18 +907,11 @@ h1 {
 	}
 
 	@media (max-width: 768px) {
-		.center {
-			padding: 0 24px;
-			font-size: 28px;
-
-			h2 {
-				font-size: 52px;
-			}
+		.finish-caption {
+			font-size: 16px;
 		}
 
 		.finish-credits {
-			width: calc(100% - 48px);
-			max-width: none;
 			font-size: 11px;
 		}
 	}

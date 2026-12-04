@@ -165,7 +165,7 @@ export function setGlow(step) {
 }
 
 export function showFinish(how) {
-	if (how === 'shared') document.querySelector('.finish .sent-how').textContent = 'on its way'
+	if (how === 'shared') document.querySelector('.finish .sent-how').textContent = 'Your letter is on its way.'
 	gsap.to('.finish', { autoAlpha: 1, duration: 1 })
 }
 

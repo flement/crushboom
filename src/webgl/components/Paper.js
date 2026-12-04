@@ -19,6 +19,7 @@ import {
 	Vector3,
 } from 'three'
 import Experience from 'core/Experience.js'
+import addHeartTail, { createHeartTail } from 'utils/heartTail.js'
 import createOrigami, { paperPlane } from 'utils/origami.js'
 import { letterTexture, style, themes } from '@/scripts/letter.js'
 import { play } from '@/scripts/sound.js'
@@ -218,24 +219,35 @@ export default class Paper {
 			.to(state, { pose: 1, duration: 0.8, ease: 'power2.inOut' }, '<')
 			.to(mesh.position, { y: '-=0.1', z: '-=0.5', duration: 0.8, ease: 'power2.inOut' }, '<')
 		step('wings', 0.35, 1.4, '-=0.35', 'back.out(1.6)')
+		const { heartTail } = mesh.userData
+		timeline
+			.call(() => {
+				mesh.geometry.computeBoundingBox()
+				const { min, max } = mesh.geometry.boundingBox
+				heartTail.uTailBounds.value.set(min.x, Math.max(max.y, -min.y))
+				play('paper', { rate: 1.6 })
+			})
+			.to(heartTail.uTail, { value: 1, duration: 0.5, ease: 'power2.inOut' })
 		return timeline.then()
 	}
 
-	/** Throws the plane away; resolves shortly before it leaves the frame. */
+	/** Throws the plane; resolves with its speed along the nose once launched, for the sky to carry on. */
 	fly() {
 		const { position, quaternion, rotation } = this.card
 		const nose = new Vector3(1, 0, 0).applyQuaternion(quaternion)
 		const pull = position.clone().addScaledVector(nose, -0.15)
-		const target = position.clone().addScaledVector(nose, 12).add(new Vector3(0, 1.5, 0))
+		// Short: the nose points up, and a longer launch carries the plane out the top of the frame.
+		const distance = 1.2
+		const launch = position.clone().addScaledVector(nose, distance)
+		const duration = 0.6
 
-		return new Promise((resolve) => {
-			gsap.timeline()
-				.to(position, { x: pull.x, y: pull.y, z: pull.z, duration: 0.35, ease: 'power2.out' })
-				.call(() => play('whoosh'))
-				.to(position, { x: target.x, y: target.y, z: target.z, duration: 1.8, ease: 'power2.in' })
-				.to(rotation, { x: '-=0.3', duration: 1.8, ease: 'power1.in' }, '<')
-				.call(resolve, null, '-=0.9')
-		})
+		return gsap
+			.timeline()
+			.to(position, { x: pull.x, y: pull.y, z: pull.z, duration: 0.35, ease: 'power2.out' })
+			.call(() => play('whoosh'))
+			.to(position, { x: launch.x, y: launch.y, z: launch.z, duration, ease: 'power2.in' })
+			.to(rotation, { x: '-=0.15', duration, ease: 'power1.in' }, '<')
+			.then(() => (2 * distance) / duration)
 	}
 
 	// Swaps the flat card for a pre-creased copy and returns its fold(state) updater.
@@ -262,6 +274,9 @@ export default class Paper {
 		)
 		back.frustumCulled = false
 		mesh.add(back)
+		mesh.userData.heartTail = createHeartTail()
+		addHeartTail(mesh.material, mesh.userData.heartTail)
+		addHeartTail(back.material, mesh.userData.heartTail)
 		return (state) => origami.fold(state, mesh.quaternion)
 	}
 }
