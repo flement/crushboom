@@ -45,8 +45,9 @@ export default class Experience {
 	#measure() {
 		this.sizes.width = innerWidth
 		this.sizes.height = innerHeight
-		// Capped at 2, a 3x phone stretched the canvas and the 3D text came out jagged.
-		this.sizes.pixelRatio = Math.min(devicePixelRatio, 3)
+		// 3x drew 2.25 times the pixels of 2x, twice over with the crystal's transmission pass.
+		// The text is MSDF now, so it stays smooth when a 3x screen upscales a 2x canvas.
+		this.sizes.pixelRatio = Math.min(devicePixelRatio, 2)
 	}
 
 	#fitKeyboard() {

@@ -1,13 +1,16 @@
 import { createServer } from 'node:http'
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
+import { promisify } from 'node:util'
+import { brotliCompress, constants } from 'node:zlib'
 import letter, { findLetter, isLetterId } from './api/letter.js'
 import og from './api/og.js'
 import page from './api/page.js'
 
 const root = join(import.meta.dirname, 'dist')
 const port = Number(process.env.PORT) || 3000
+const brotli = promisify(brotliCompress)
 
 const types = {
 	'.html': 'text/html; charset=utf-8',
@@ -31,18 +34,48 @@ const types = {
 const originOf = (req) =>
 	`${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`
 
+const compressible = new Set(['.html', '.js', '.css', '.json', '.svg', '.glb', '.hdr', '.exr', '.xml', '.txt'])
+// dist does not change while the server runs, so each file is compressed once. Brotli 11 takes
+// ~6 s on the 5 MB bundle (Rapier inlines its wasm as base64), hence the warm-up at boot.
+const compressed = new Map()
+const compress = (file) => {
+	if (!compressed.has(file))
+		compressed.set(
+			file,
+			readFile(file).then((data) => brotli(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } })),
+		)
+	return compressed.get(file)
+}
+readdir(root, { recursive: true })
+	.then((files) => files.filter((name) => compressible.has(extname(name))).forEach((name) => compress(join(root, name))))
+	.catch(() => {})
+
 async function serveFile(req, res, pathname) {
 	const file = normalize(join(root, decodeURIComponent(pathname)))
 	if (!file.startsWith(root)) return false
 	const info = await stat(file).catch(() => null)
 	if (!info?.isFile()) return false
-	res.writeHead(200, {
+	// Lets models and textures outside /assets/ revalidate with a 304 instead of downloading again.
+	const etag = `W/"${info.size}-${Math.round(info.mtimeMs)}"`
+	const headers = {
 		'Content-Type': types[extname(file)] || 'application/octet-stream',
-		'Content-Length': info.size,
 		'Cache-Control': pathname.startsWith('/assets/')
 			? 'public, max-age=31536000, immutable'
 			: 'public, max-age=0, must-revalidate',
-	})
+		ETag: etag,
+		Vary: 'Accept-Encoding',
+	}
+	if (req.headers['if-none-match'] === etag) {
+		res.writeHead(304, headers).end()
+		return true
+	}
+	if (compressible.has(extname(file)) && /\bbr\b/.test(req.headers['accept-encoding'] ?? '')) {
+		const body = await compress(file)
+		res.writeHead(200, { ...headers, 'Content-Encoding': 'br', 'Content-Length': body.length })
+		res.end(req.method === 'HEAD' ? undefined : body)
+		return true
+	}
+	res.writeHead(200, { ...headers, 'Content-Length': info.size })
 	if (req.method === 'HEAD') res.end()
 	else createReadStream(file).pipe(res)
 	return true
