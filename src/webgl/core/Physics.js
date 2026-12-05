@@ -7,6 +7,10 @@ const H = STEP / SUBSTEPS
 // Fitted to Rapier's soft contacts, which this replaces, over sweeps and jumps of the pointer through the heart.
 const POINTER_PUSH = 5
 const POINTER_MAX_SPEED = 2
+// A moving pointer also hands a share of its speed to what it hits, so a fast sweep pushes instead of passing through.
+// The view is ~3.75 units tall, so a medium mouse move runs at ~3 units/s: a 0.15 share keeps those as gentle as the soft push.
+const POINTER_SWEEP_SHARE = .5
+const POINTER_MAX_SWEEP = 3
 
 const position = new Vector3()
 const quaternion = new Quaternion()
@@ -26,7 +30,7 @@ export default class Physics {
 	hinges = []
 	/** Half-planes every outline stays inside, as nx * x + ny * y <= offset. The ceiling stops the ornament from being flung up and over. */
 	planes = [{ nx: 0, ny: 1, offset: 5 }]
-	/** Circle that pushes the bodies away, or null. */
+	/** Circle that pushes the bodies away, or null. It is swept from (px, py), where the last step left it, to (x, y). */
 	pointer = null
 	#accumulator = 0
 
@@ -85,14 +89,32 @@ export default class Physics {
 		if (this.enabled) {
 			// Capped so a frame after a stall does not run a burst of catch-up steps.
 			this.#accumulator = Math.min(this.#accumulator + delta, STEP * 4)
-			for (; this.#accumulator >= STEP; this.#accumulator -= STEP)
-				for (let i = 0; i < SUBSTEPS; i++) this.#substep()
+			const steps = Math.floor(this.#accumulator / STEP)
+			this.#accumulator -= steps * STEP
+			const count = steps * SUBSTEPS
+			const { pointer } = this
+			const circle = pointer && {
+				radius: pointer.radius,
+				vx: (pointer.x - pointer.px) / (count * H),
+				vy: (pointer.y - pointer.py) / (count * H),
+			}
+			for (let i = 1; i <= count; i++) {
+				if (circle) {
+					circle.x = pointer.px + (pointer.x - pointer.px) * (i / count)
+					circle.y = pointer.py + (pointer.y - pointer.py) * (i / count)
+				}
+				this.#substep(circle)
+			}
+			if (pointer && count) {
+				pointer.px = pointer.x
+				pointer.py = pointer.y
+			}
 		}
 		// Synced even when paused so objects start at their body's pose.
 		for (const body of this.bodies) if (body.object) sync(body)
 	}
 
-	#substep() {
+	#substep(circle) {
 		const dynamic = this.bodies.filter((body) => body.invMass)
 		for (const body of dynamic) {
 			body.vx += this.gravity.x * H
@@ -110,7 +132,7 @@ export default class Physics {
 			body.vx = (body.x - body.px) / H
 			body.vy = (body.y - body.py) / H
 			body.w = (body.angle - body.pa) / H
-			if (this.pointer) collideCircle(body, this.pointer)
+			if (circle) collideCircle(body, circle)
 		}
 		for (const { a, b, damping } of this.hinges) {
 			if (!damping) continue
@@ -205,8 +227,9 @@ function collidePlane(body, { nx, ny, offset }) {
 	}
 }
 
-// Velocity level: stops a body running into the circle, and pushes it out at POINTER_PUSH * overlap.
-function collideCircle(body, { x, y, radius }) {
+// Velocity level: the body leaves the circle at POINTER_SWEEP_SHARE of the speed the circle comes at it, or at
+// POINTER_PUSH * overlap, whichever is faster.
+function collideCircle(body, { x, y, radius, vx, vy }) {
 	const { outline } = body
 	if (!outline.length) return
 	let inside = true
@@ -237,8 +260,13 @@ function collideCircle(body, { x, y, radius }) {
 	const away = inside ? -1 : 1
 	const nx = (away * (body.x + qx - x)) / distance
 	const ny = (away * (body.y + qy - y)) / distance
+	// A pointer on its way out, through the far edge or past it, would otherwise throw the body back at itself.
+	if (vx * nx + vy * ny < 0) return
 	const speed = (body.vx - body.w * qy) * nx + (body.vy + body.w * qx) * ny
-	const target = Math.min(POINTER_MAX_SPEED, POINTER_PUSH * (radius - away * distance))
+	const target = Math.max(
+		Math.min(POINTER_MAX_SPEED, POINTER_PUSH * (radius - away * distance)),
+		Math.min(POINTER_MAX_SWEEP, POINTER_SWEEP_SHARE * (vx * nx + vy * ny)),
+	)
 	if (speed >= target) return
 	const impulse = (target - speed) / weight(body, qx, qy, nx, ny)
 	body.vx += nx * impulse * body.invMass

@@ -206,3 +206,8 @@ ensureContext()
 load()
 addEventListener('pointerdown', unlock)
 addEventListener('keydown', unlock)
+// Mobile browsers keep Web Audio running in the background after an app switch.
+document.addEventListener('visibilitychange', () => {
+	if (!context) return
+	;(document.hidden ? context.suspend() : context.resume()).catch(() => {})
+})

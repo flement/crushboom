@@ -13,7 +13,7 @@ let loadProgress = 0
 let shatterStep = 0
 
 export default function createUi() {
-	document.addEventListener('click', (event) => event.target.closest('button') && play('click'), true)
+	document.addEventListener('click', (event) => event.target.closest('button:not([data-sound="off"])') && play('click'), true)
 	for (const button of document.querySelectorAll('.primary-button, .start-screen button')) hoverCursorOn(button)
 	setupMusicButton()
 	startLoaderWave()

@@ -19,11 +19,21 @@ const GOLD = new Color().setRGB(1, 0.766, 0.336)
 const BREAK_TAPS = 3
 // Vertex animation bakes: one column per vertex (read through uv1.x), one row per frame, first frame on top.
 const VAT_FRAMES = 30
-// Height of the hook the heart hangs from, in the model's frame.
-const HOOK = 3.14
+// Height of the hook the heart hangs from, in the model's frame: the centre of the ring's top wire, so the
+// ribbon's fold stays wrapped around it whatever the heart's tilt.
+const HOOK = 3.187
+// Where that wire sits in the ribbon's last bone: 0.027 up inside the fold, whose tip is at 0.6.
+const FOLD = 0.573
+// Centre of the ring, in the model's frame. The heart rocks around it, so the ring turns in its own plane and slides
+// through the ribbon's fold rather than swinging the fold with it.
+const RING = 3.072
+// The fold slides round the ring, at most this far from its top before the cap gets in the way, in radians.
+const RING_CAP = 1.6
+// How fast the fold slides round the ring under the ribbon's full pull, in 1/s.
+const RING_SLIDE = 20
 // On desktop the ornament starts raised to the right by this angle and swings in once the intro ends.
 const ENTRANCE_SWING = 0.5
-// A tap rocks the heart back around its hook; measured on the Rapier version: 0.41 s period, fading at
+// A tap rocks the heart back around RING; measured on the Rapier version: 0.41 s period, fading at
 // 1/s, 0.2 rad swings.
 const SWAY_FREQUENCY = 15.3
 const SWAY_DECAY = 1
@@ -66,7 +76,10 @@ export default class Heart {
 	#taps = 0
 	#onTap = null
 	#pointer = null
+	#fold = null
 	#sway = { angle: 0, velocity: 0 }
+	// Where the ribbon's fold grips the ring, as an angle from its top towards +z, in the hook's frame.
+	#contact = 0
 
 	constructor(resources, physics) {
 		this.experience = new Experience()
@@ -193,7 +206,8 @@ export default class Heart {
 
 		physics.addHinge(this.anchor, ribbonBody, [0, 0], [0, 0], { damping: 100 })
 		physics.addHinge(ribbonBody, lastBoneBody, [0, 1.4], [0, -0.6], { limit: 1 })
-		physics.addHinge(lastBoneBody, this.body, [0, 0.6], [0, HOOK], { damping: 10 })
+		const hinge = physics.addHinge(lastBoneBody, this.body, [0, FOLD], [0, HOOK], { damping: 10 })
+		this.#fold = { body: lastBoneBody, bone: lastBone, hinge }
 
 		const { camera } = this.experience
 		const bounds = new Vector2()
@@ -207,8 +221,11 @@ export default class Heart {
 		}
 
 		// A small ball follows the mouse so the heart can be nudged around; off screen until the mouse moves.
-		const pointer = { x: 0, y: -100, radius: 0.1 }
+		const pointer = { x: 0, y: -100, px: 0, py: -100, radius: 0.1 }
 		this.#pointer = pointer
+		// Entering the window jumps the ball there instead of sweeping it across the heart.
+		let entering = true
+		document.documentElement.addEventListener('mouseleave', () => (entering = true))
 		addEventListener('mousemove', (event) => {
 			if (this.armed) {
 				physics.pointer = null
@@ -217,6 +234,10 @@ export default class Heart {
 			camera.instance.getViewSize(camera.instance.position.z, bounds)
 			pointer.x = ((event.clientX / innerWidth) * 2 - 1) * (bounds.x / 2)
 			pointer.y = camera.target.y + (1 - (event.clientY / innerHeight) * 2) * (bounds.y / 2)
+			if (!entering) return
+			entering = false
+			pointer.px = pointer.x
+			pointer.py = pointer.y
 		})
 	}
 
@@ -243,9 +264,29 @@ export default class Heart {
 		delta = Math.min(delta, 0.05)
 		sway.velocity -= (SWAY_FREQUENCY ** 2 * sway.angle + 2 * SWAY_DECAY * sway.velocity) * delta
 		sway.angle += sway.velocity * delta
-		// Turns around the hook, not the model's origin.
 		this.model.rotation.x = sway.angle
-		this.model.position.set(0, HOOK * (1 - Math.cos(sway.angle)), -HOOK * Math.sin(sway.angle))
+		this.model.position.set(0, RING * (1 - Math.cos(sway.angle)), -RING * Math.sin(sway.angle))
+		this.#slideFold(delta)
+	}
+
+	// The pull holds the fold on top of the ring while the heart hangs below it. Past horizontal it drags the fold
+	// round, out of the screen plane, until the cap stops it: the planar hinge follows the fold's height on the
+	// ring, the ribbon's last bone its depth.
+	#slideFold(delta) {
+		const { body, bone, hinge } = this.#fold
+		const pull = -Math.cos(body.angle - this.body.angle)
+		const contact = this.#contact
+		// Past horizontal the top of the ring is a balance point the fold would barely leave, so it gets a minimum speed,
+		// towards the side the heart leans.
+		const side = Math.sign(contact || this.#sway.angle) || 1
+		const lean = pull < 0 ? side * Math.max(Math.abs(Math.sin(contact)), 0.3) : Math.sin(contact)
+		// The ring turns with the sway, and the cap with it.
+		const { angle } = this.#sway
+		this.#contact = Math.min(angle + RING_CAP, Math.max(angle - RING_CAP, contact - RING_SLIDE * pull * lean * delta))
+		const radius = HOOK - RING
+		// Hinge anchors are stored relative to the body's centre of mass.
+		hinge.anchorB[1] = RING + radius * Math.cos(this.#contact) - this.body.com[1]
+		bone.position.z = radius * Math.sin(this.#contact)
 	}
 
 	/**

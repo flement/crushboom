@@ -49,4 +49,15 @@ assert.ok(Math.cos(link.angle) < -0.9999, `not hanging: ${link.angle}`)
 
 physics.removeBody(link)
 assert.equal(physics.hinges.includes(hinge), false)
+// A pointer that crosses the plate within one frame still pushes it along.
+const swept = new Physics()
+const plate = swept.addBody({ mass: 1, outline: box })
+swept.addHinge(swept.addBody({ y: 3 }), plate, [0, 0], [0, 2])
+swept.enabled = true
+swept.pointer = { x: -1, y: 2, px: -1, py: 2, radius: 0.1 }
+swept.update(1 / 60)
+swept.pointer.x = 1
+swept.update(1 / 60)
+assert.ok(plate.vx > 1, `pointer went through: ${plate.vx}`)
+
 console.log('physics ok')
