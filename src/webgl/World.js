@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat'
 import Environment from 'components/Environment.js'
 import Heart from 'components/Heart.js'
 import Paper from 'components/Paper.js'
@@ -17,7 +16,7 @@ export default class World {
 	}
 
 	async #init() {
-		const [resources] = await Promise.all([loadResources(sources, setProgress), RAPIER.init()])
+		const resources = await loadResources(sources, setProgress)
 		this.physics = new Physics()
 		this.environment = new Environment(resources)
 		this.heart = new Heart(resources, this.physics)
@@ -38,8 +37,9 @@ export default class World {
 	update(delta) {
 		if (!this.physics) return
 		const { gimbal } = this.experience
-		if (gimbal.isEnable) this.physics.world.gravity = { x: -gimbal.yaw * 5, y: -9.81, z: 0 }
+		if (gimbal.isEnable) this.physics.gravity.x = -gimbal.yaw * 5
 		this.physics.update(delta)
+		this.heart.update(delta)
 		this.sky.update(delta)
 	}
 }

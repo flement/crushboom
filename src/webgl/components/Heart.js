@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat'
 import gsap from 'gsap'
 import {
 	Color,
@@ -7,12 +6,11 @@ import {
 	LinearFilter,
 	MeshPhysicalMaterial,
 	MeshStandardMaterial,
-	Quaternion,
 	Vector2,
-	Vector3,
 } from 'three'
 import Experience from 'core/Experience.js'
 import { isTouch } from 'core/InteractionManager.js'
+import { convexHull } from 'core/Physics.js'
 import { toggleHoverCursor } from '@/scripts/cursor.js'
 import { play } from '@/scripts/sound.js'
 
@@ -21,6 +19,23 @@ const GOLD = new Color().setRGB(1, 0.766, 0.336)
 const BREAK_TAPS = 3
 // Vertex animation bakes: one column per vertex (read through uv1.x), one row per frame, first frame on top.
 const VAT_FRAMES = 30
+// Height of the hook the heart hangs from, in the model's frame.
+const HOOK = 3.14
+// On desktop the ornament starts raised to the right by this angle and swings in once the intro ends.
+const ENTRANCE_SWING = 0.5
+// A tap rocks the heart back around its hook; measured on the Rapier version: 0.41 s period, fading at
+// 1/s, 0.2 rad swings.
+const SWAY_FREQUENCY = 15.3
+const SWAY_DECAY = 1
+const TAP_SWAY = 3.1
+
+// Outline of a w by h box centred on (0, y).
+const box = (w, h, y = 0) => [
+	[-w / 2, y - h / 2],
+	[w / 2, y - h / 2],
+	[w / 2, y + h / 2],
+	[-w / 2, y + h / 2],
+]
 
 /** Plays a vertex animation bake on material; returns the uniform holding the current frame. */
 function addVertexAnimation(material, positions) {
@@ -50,6 +65,8 @@ export default class Heart {
 	armed = false
 	#taps = 0
 	#onTap = null
+	#pointer = null
+	#sway = { angle: 0, velocity: 0 }
 
 	constructor(resources, physics) {
 		this.experience = new Experience()
@@ -65,6 +82,9 @@ export default class Heart {
 	#createModel(resources) {
 		this.model = new Group()
 		this.model.name = 'heart'
+		// Follows the physics body; the model sways inside it after a tap.
+		this.hook = new Group()
+		this.hook.add(this.model)
 
 		this.crystal = resources.heartModel.scene.children[0]
 		this.wreath = resources.wreathModel.scene
@@ -81,7 +101,7 @@ export default class Heart {
 
 		this.ribbon = resources.ribbonModel.scene.children[0]
 		this.ribbon.rotateZ(Math.PI)
-		this.experience.scene.add(this.model, this.ribbon)
+		this.experience.scene.add(this.hook, this.ribbon)
 	}
 
 	#createMaterials(resources) {
@@ -158,37 +178,22 @@ export default class Heart {
 	}
 
 	#createPhysics() {
-		const { addBody: add, world } = this.physics
-		const rotationOf = ({ x, y, z, w }) => ({ x, y, z, w })
+		const { physics } = this
+		const swing = isTouch ? 0 : ENTRANCE_SWING
+		// The ribbon and its bones point down.
+		const hanging = this.ribbon.rotation.z + swing
 
-		this.anchor = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, 3, 0))
-
-		const ribbonRotation = rotationOf(this.ribbon.quaternion)
-		const ribbonBody = add(
-			RAPIER.RigidBodyDesc.dynamic().setRotation(ribbonRotation).setTranslation(0, 3, 0).setCanSleep(false),
-			RAPIER.ColliderDesc.cuboid(0.3, 0.5, 0.1).setRotation(ribbonRotation).setTranslation(0, 1, 0).setMass(1),
-			this.ribbon,
-		)
-
+		this.anchor = physics.addBody({ y: 3.5 })
+		const ribbonBody = physics.addBody({ angle: hanging, mass: 1, outline: box(0.6, 1, 1), object: this.ribbon })
 		const lastBone = this.ribbon.getObjectByName('Bone005')
-		const lastBoneRotation = rotationOf(lastBone.getWorldQuaternion(new Quaternion()))
-		const lastBoneBody = add(
-			RAPIER.RigidBodyDesc.dynamic().setRotation(lastBoneRotation).setTranslation(2, 2, 0).setCanSleep(false),
-			RAPIER.ColliderDesc.cuboid(0.3, 0.2, 0.1).setRotation(lastBoneRotation).setMass(1),
-			lastBone,
-		)
+		const lastBoneBody = physics.addBody({ angle: hanging, mass: 1, outline: box(0.6, 0.4), object: lastBone })
+		const { position } = this.crystal.geometry.clone().rotateY(Math.PI / 2).attributes
+		const points = Array.from({ length: position.count }, (_, i) => [position.getX(i), position.getY(i) + 0.2])
+		this.body = physics.addBody({ angle: swing, mass: 1, outline: convexHull(points), object: this.hook })
 
-		const heartDesc = RAPIER.RigidBodyDesc.dynamic().setCanSleep(false)
-		// On desktop the heart swings in from the side once the intro ends.
-		if (!isTouch) heartDesc.setTranslation(2, 2, 0).setRotation({ x: 0, y: 0, z: 0.8, w: 0.6 })
-		const hull = this.crystal.geometry.clone().rotateY(Math.PI / 2).attributes.position.array
-		this.body = add(heartDesc, RAPIER.ColliderDesc.convexHull(hull).setTranslation(0, 0.2, 0).setMass(1), this.model)
-
-		const hinge = (bodyA, bodyB, anchorA, anchorB) =>
-			world.createImpulseJoint(RAPIER.JointData.revolute(anchorA, anchorB, { x: 0, y: 0, z: 1 }), bodyA, bodyB)
-		hinge(this.anchor, ribbonBody, { x: 0, y: 0.5, z: 0 }, { x: 0, y: 0, z: 0 }).configureMotorVelocity(0, 1e2)
-		hinge(ribbonBody, lastBoneBody, { x: 0, y: 1.4, z: 0 }, { x: 0, y: -0.6, z: 0 }).setLimits(-1, 1)
-		hinge(lastBoneBody, this.body, { x: 0, y: 0.6, z: 0 }, { x: 0, y: 3.14, z: 0 }).configureMotorVelocity(0, 1e1)
+		physics.addHinge(this.anchor, ribbonBody, [0, 0], [0, 0], { damping: 100 })
+		physics.addHinge(ribbonBody, lastBoneBody, [0, 1.4], [0, -0.6], { limit: 1 })
+		physics.addHinge(lastBoneBody, this.body, [0, 0.6], [0, HOOK], { damping: 10 })
 
 		const { camera } = this.experience
 		const bounds = new Vector2()
@@ -196,31 +201,22 @@ export default class Heart {
 		if (isTouch) {
 			// Side walls just off screen keep the swinging heart in view.
 			camera.instance.getViewSize(8, bounds)
-			for (const side of [-1, 1])
-				add(
-					RAPIER.RigidBodyDesc.fixed().setTranslation(side * (bounds.x / 2 + 3), 0, 0),
-					RAPIER.ColliderDesc.cuboid(1, 10, 1),
-				)
+			const offset = bounds.x / 2 + 2
+			physics.planes.push({ nx: 1, ny: 0, offset }, { nx: -1, ny: 0, offset })
 			return
 		}
 
-		// A small ball follows the mouse so the heart can be nudged around.
-		const pointerBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
-		this.pointerCollider = world.createCollider(RAPIER.ColliderDesc.ball(0.1).setTranslation(0, 0.2, 0), pointerBody)
-		this.pointerCollider.setEnabled(false)
-		const target = new Vector3()
+		// A small ball follows the mouse so the heart can be nudged around; off screen until the mouse moves.
+		const pointer = { x: 0, y: -100, radius: 0.1 }
+		this.#pointer = pointer
 		addEventListener('mousemove', (event) => {
 			if (this.armed) {
-				this.pointerCollider.setEnabled(false)
+				physics.pointer = null
 				return
 			}
-			camera.instance.getViewSize(camera.instance.position.z - this.model.position.z, bounds)
-			target.set(
-				((event.clientX / innerWidth) * 2 - 1) * (bounds.x / 2),
-				camera.target.y + (1 - (event.clientY / innerHeight) * 2) * (bounds.y / 2) - 0.2,
-				this.model.position.z,
-			)
-			pointerBody.setTranslation(target, true)
+			camera.instance.getViewSize(camera.instance.position.z, bounds)
+			pointer.x = ((event.clientX / innerWidth) * 2 - 1) * (bounds.x / 2)
+			pointer.y = camera.target.y + (1 - (event.clientY / innerHeight) * 2) * (bounds.y / 2)
 		})
 	}
 
@@ -233,12 +229,23 @@ export default class Heart {
 
 	#tap() {
 		play('heartbeat', { volume: 0.3 + this.#taps * 0.1, rate: 0.95 + this.#taps * 0.04 })
-		this.body.applyImpulse({ x: 0, y: 0, z: -5 }, true)
+		this.#sway.velocity += TAP_SWAY
 		this.#onTap?.(++this.#taps)
 	}
 
 	followPointer() {
-		this.pointerCollider?.setEnabled(true)
+		this.physics.pointer = this.#pointer
+	}
+
+	update(delta) {
+		const sway = this.#sway
+		// Capped: past ~0.13 s a frame, this explicit spring diverges.
+		delta = Math.min(delta, 0.05)
+		sway.velocity -= (SWAY_FREQUENCY ** 2 * sway.angle + 2 * SWAY_DECAY * sway.velocity) * delta
+		sway.angle += sway.velocity * delta
+		// Turns around the hook, not the model's origin.
+		this.model.rotation.x = sway.angle
+		this.model.position.set(0, HOOK * (1 - Math.cos(sway.angle)), -HOOK * Math.sin(sway.angle))
 	}
 
 	/**
@@ -263,9 +270,8 @@ export default class Heart {
 		const { scene } = this.experience
 		scene.attach(this.crystal)
 		scene.attach(this.wreath)
-		// Removing the body also removes its joint, so the ribbon no longer drags an invisible heart.
-		this.physics.bodies.delete(this.model)
-		this.physics.world.removeRigidBody(this.body)
+		// Removing the body also removes its hinge, so the ribbon no longer drags an invisible heart.
+		this.physics.removeBody(this.body)
 
 		gsap.to([this.crystal.rotation, this.wreath.rotation], { x: 0, z: 0, duration: 0.75 })
 		gsap.to([this.crystal.position, this.wreath.position], { y: '-=1', duration: 1 })
@@ -280,13 +286,11 @@ export default class Heart {
 		})
 
 		// Pull the empty ribbon up out of frame, then stop simulating.
-		const anchor = this.anchor.translation()
-		gsap.to(anchor, {
-			y: anchor.y + 2,
+		gsap.to(this.anchor, {
+			y: '+=2',
 			duration: 1.5,
 			delay: 0.8,
 			ease: 'power2.in',
-			onUpdate: () => this.anchor.setTranslation(anchor, true),
 			onComplete: () => (this.physics.enabled = false),
 		})
 	}

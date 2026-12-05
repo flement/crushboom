@@ -35,19 +35,26 @@ const originOf = (req) =>
 	`${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`
 
 const compressible = new Set(['.html', '.js', '.css', '.json', '.svg', '.glb', '.hdr', '.exr', '.xml', '.txt'])
-// dist does not change while the server runs, so each file is compressed once. Brotli 11 takes
-// ~6 s on the 5 MB bundle (Rapier inlines its wasm as base64), hence the warm-up at boot.
+// Lets models and textures outside /assets/ revalidate with a 304 instead of downloading again.
+const etagOf = (info) => `W/"${info.size}-${Math.round(info.mtimeMs)}"`
+// Each file version is compressed once, keyed by its ETag so a rebuild under a running server never
+// pairs a new ETag with an old body. Brotli 11 takes seconds on the bundle, hence the warm-up at boot.
 const compressed = new Map()
-const compress = (file) => {
-	if (!compressed.has(file))
+const compress = (file, etag) => {
+	const key = `${file} ${etag}`
+	if (!compressed.has(key))
 		compressed.set(
-			file,
+			key,
 			readFile(file).then((data) => brotli(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } })),
 		)
-	return compressed.get(file)
+	return compressed.get(key)
 }
 readdir(root, { recursive: true })
-	.then((files) => files.filter((name) => compressible.has(extname(name))).forEach((name) => compress(join(root, name))))
+	.then((names) =>
+		names
+			.filter((name) => compressible.has(extname(name)))
+			.forEach((name) => stat(join(root, name)).then((info) => compress(join(root, name), etagOf(info)))),
+	)
 	.catch(() => {})
 
 async function serveFile(req, res, pathname) {
@@ -55,8 +62,7 @@ async function serveFile(req, res, pathname) {
 	if (!file.startsWith(root)) return false
 	const info = await stat(file).catch(() => null)
 	if (!info?.isFile()) return false
-	// Lets models and textures outside /assets/ revalidate with a 304 instead of downloading again.
-	const etag = `W/"${info.size}-${Math.round(info.mtimeMs)}"`
+	const etag = etagOf(info)
 	const headers = {
 		'Content-Type': types[extname(file)] || 'application/octet-stream',
 		'Cache-Control': pathname.startsWith('/assets/')
@@ -70,7 +76,7 @@ async function serveFile(req, res, pathname) {
 		return true
 	}
 	if (compressible.has(extname(file)) && /\bbr\b/.test(req.headers['accept-encoding'] ?? '')) {
-		const body = await compress(file)
+		const body = await compress(file, etag)
 		res.writeHead(200, { ...headers, 'Content-Encoding': 'br', 'Content-Length': body.length })
 		res.end(req.method === 'HEAD' ? undefined : body)
 		return true
