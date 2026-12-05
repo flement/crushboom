@@ -21,7 +21,8 @@ const LINE_HEIGHT = 200 / 2048
 /**
  * Big quote behind the heart; swaps its text by leaving through the top and coming back from the bottom.
  * Glyphs come from an MSDF atlas, so edges stay sharp at any screen size. Regenerate the atlas with:
- * msdf-bmfont PPPangaia-MediumItalic.otf -f json -s 64 -r 8 -m 1024,1024 --pot --smart-size -t msdf -i <charset>
+ * msdf-bmfont PPPangaia-MediumItalic.otf -f json -s 128 -r 8 -m 1024,1024 --pot --smart-size -t msdf -i <charset>
+ * Below 128 px the hairlines of r, n, a and c drop under one texel and render as dashes.
  */
 export default class Text {
 	constructor({ titleFont, titleAtlas }) {
