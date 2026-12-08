@@ -2,6 +2,7 @@ import gsap from 'gsap'
 import { lerp } from 'three/src/math/MathUtils.js'
 import { toggleHoverCursor } from './cursor.js'
 import { isSoundEnabled, play, setSoundEnabled, startMusic } from './sound.js'
+import { track } from './track.js'
 
 const primaryButton = document.querySelector('.primary-button')
 const musicButton = document.getElementById('music_button')
@@ -29,6 +30,7 @@ function setupMusicButton() {
 		setSoundEnabled(!isSoundEnabled())
 		startMusic()
 		syncMusicButton()
+		track('music', { on: isSoundEnabled() })
 		gsap.fromTo(musicButton, { scale: 0.9 }, { scale: 1, duration: 0.4, ease: 'back.out(2)' })
 	})
 }
@@ -158,6 +160,7 @@ export function showFinish(how, url) {
 	reshare.addEventListener('click', () =>
 		sendLink(url)
 			.then((sent) => {
+				track('reshare', { how: sent })
 				play('successDing')
 				reshare.textContent = sent === 'shared' ? 'Sent!' : 'Link copied!'
 				gsap.delayedCall(2, () => (reshare.textContent = label))

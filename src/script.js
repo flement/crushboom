@@ -7,10 +7,13 @@ import {
 	editAuthor,
 	editMessage,
 	letterUrl,
+	received,
 	setCaret,
 	showLetterText,
+	style,
 } from './scripts/letter.js'
-import { chime, play, startMusic } from './scripts/sound.js'
+import { chime, isSoundEnabled, play, startMusic } from './scripts/sound.js'
+import { track } from './scripts/track.js'
 import { playIntro } from './scripts/title.js'
 import createUi, {
 	ask,
@@ -45,6 +48,7 @@ async function main() {
 	hideLoader()
 
 	await chooseSound()
+	track('start', { sound: isSoundEnabled(), received })
 	playIntro().then(() => {
 		gsap.delayedCall(1, () => (world.physics.enabled = true))
 		gsap.delayedCall(1, () => heart.followPointer())
@@ -54,6 +58,7 @@ async function main() {
 		onClick: () => {
 			startMusic()
 			play('open')
+			track('open')
 		},
 	})
 	text.swap('Shatter the Heart to uncover a Mystery..', ['shatter'])
@@ -62,16 +67,34 @@ async function main() {
 		setShatterProgress(taps)
 		setGlow(taps)
 	})
+	track('shatter')
 
 	await paper.open()
 	showLetterText()
 	chime(880)
 	chime(1318.5, { delay: 0.12, volume: 0.06 })
-	await ask('Write a message !', { onClick: editMessage })
+	await ask('Write a message !', {
+		onClick: () => {
+			editMessage()
+			track('write')
+		},
+	})
 	setCaret('message')
-	await ask('Sign !', { delay: 1, onClick: editAuthor })
+	await ask('Sign !', {
+		delay: 1,
+		onClick: () => {
+			editAuthor()
+			track('sign')
+		},
+	})
 	setCaret('author')
-	await ask('Fold it with love', { delay: 1, onClick: closeEditor })
+	await ask('Fold it with love', {
+		delay: 1,
+		onClick: () => {
+			closeEditor()
+			track('fold', { ...style })
+		},
+	})
 	setCaret(null)
 
 	text.swap('Now, send it to your... crush !', ['crush'], 0.8)
@@ -79,6 +102,7 @@ async function main() {
 	await paper.fold()
 	const url = await link
 	const how = await shareLink(url)
+	track('send', { how })
 	world.sky.show(paper.card, await paper.fly())
 	text.swap("Somewhere out there, it's finding its way.", ['way'])
 	play('success')

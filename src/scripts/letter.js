@@ -37,7 +37,8 @@ export const style = {
 	design: designs.includes(shared.design) ? shared.design : 'plain',
 }
 const letter = { message: "Happy Valentine's Day!", author: 'Cupidon' }
-if (shared.message && shared.author) {
+export const received = Boolean(shared.message && shared.author)
+if (received) {
 	letter.message = shared.message
 	letter.author = shared.author
 	document.title = `A love letter from ${letter.author || 'someone'} - Crushboom`
