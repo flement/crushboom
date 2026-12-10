@@ -1,6 +1,7 @@
 import Environment from 'components/Environment.js'
 import Heart from 'components/Heart.js'
 import Paper from 'components/Paper.js'
+import Particles from 'components/Particles.js'
 import Sky from 'components/Sky.js'
 import Text from 'components/Text.js'
 import Experience from 'core/Experience.js'
@@ -23,6 +24,7 @@ export default class World {
 		this.paper = new Paper(resources, this.heart)
 		this.text = new Text(resources)
 		this.sky = new Sky()
+		this.particles = new Particles()
 		await this.#compile()
 	}
 
@@ -41,5 +43,6 @@ export default class World {
 		this.physics.update(delta)
 		this.heart.update(delta)
 		this.sky.update(delta)
+		this.particles.update(delta)
 	}
 }

@@ -10,6 +10,7 @@ export default class InteractionManager {
 	pointer = new Vector2()
 	objects = []
 	hovered = []
+	hits = []
 	needsUpdate = false
 
 	constructor(camera) {
@@ -25,7 +26,10 @@ export default class InteractionManager {
 		addEventListener(isTouch ? 'touchstart' : 'click', (event) => {
 			move(event)
 			this.update()
-			for (const object of this.hovered) object.dispatchEvent({ type: 'click' })
+			for (const object of this.hovered) {
+				const hit = this.hits.find(({ object: hit }) => object.getObjectById(hit.id))
+				object.dispatchEvent({ type: 'click', point: hit?.point })
+			}
 		})
 	}
 
@@ -43,7 +47,7 @@ export default class InteractionManager {
 		this.needsUpdate = false
 
 		this.raycaster.setFromCamera(this.pointer, this.camera)
-		const hits = this.raycaster.intersectObjects(this.objects)
+		const hits = (this.hits = this.raycaster.intersectObjects(this.objects))
 		const hovered = this.objects.filter((object) =>
 			hits.some(({ object: hit }) => object.getObjectById(hit.id)),
 		)

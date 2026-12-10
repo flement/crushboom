@@ -10,6 +10,7 @@ import {
 	Quaternion,
 	Vector3,
 } from 'three'
+import { effects } from 'components/Particles.js'
 import Experience from 'core/Experience.js'
 import { themes } from '@/scripts/letter.js'
 
@@ -173,6 +174,8 @@ export default class Sky {
 		if (!this.mesh) return
 		const time = this.experience.timer.getElapsed()
 		const dummy = this.#dummy
+		const { particles } = this.experience.world
+		particles.emit(this.#card.position, 6 * delta, effects.trail)
 
 		this.#planes.forEach((plane, i) => {
 			if (this.#swarming && plane.follows) {
@@ -192,6 +195,7 @@ export default class Sky {
 					.addScaledVector(this.#up, plane.up + Math.sin(time * 1.3 + plane.phase) * 0.15)
 				plane.quaternion.copy(this.#heading)
 			}
+			particles.emit(plane.position, 0.3 * plane.life * this.#fade.value * delta, effects.trail)
 			dummy.position.copy(plane.position)
 			dummy.quaternion
 				.copy(plane.quaternion)

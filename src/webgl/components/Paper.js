@@ -19,6 +19,7 @@ import {
 	Vector2,
 	Vector3,
 } from 'three'
+import { bursts } from 'components/Particles.js'
 import Experience from 'core/Experience.js'
 import createOrigami, { paperPlane } from 'utils/origami.js'
 import { cardBand, letterTexture, setCardPicker, style, themes } from '@/scripts/letter.js'
@@ -202,6 +203,7 @@ export default class Paper {
 				// Pull the card halfway out, hold, then drop the envelope away so the
 				// whole card is readable for writing and signing.
 				play('page', { offset: 0.2 })
+				this.#celebrate()
 				gsap.timeline()
 					.to(this.card.position, { y: '+=0.3', duration: 0.9, ease: 'power2.out' })
 					.to(this.envelope.position, { y: -4, duration: 2, ease: 'power2.in' }, '+=0.8')
@@ -296,7 +298,15 @@ export default class Paper {
 			.to(position, { x: pull.x, y: pull.y, z: pull.z, duration: 0.35, ease: 'power2.out' })
 			.to(position, { x: launch.x, y: launch.y, z: launch.z, duration, ease: 'power2.in' })
 			.to(rotation, { x: '-=0.15', duration, ease: 'power1.in' }, '<')
+			.call(() => this.#celebrate(), null, 0.35)
 			.then(() => (2 * distance) / duration)
+	}
+
+	#celebrate() {
+		const { camera, world } = this.experience
+		const origin = this.card.position.clone().setZ(this.card.position.z + 0.05)
+		const scale = (camera.instance.position.z - origin.z) / camera.instance.position.z
+		world.particles.burst(origin, bursts.letter, scale)
 	}
 
 	// Swaps the flat card for a pre-creased copy and returns its fold(state) updater.

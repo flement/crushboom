@@ -1,5 +1,6 @@
 import gsap from 'gsap'
 import {
+	Box3,
 	Color,
 	DoubleSide,
 	Group,
@@ -7,7 +8,9 @@ import {
 	MeshPhysicalMaterial,
 	MeshStandardMaterial,
 	Vector2,
+	Vector3,
 } from 'three'
+import { bursts } from 'components/Particles.js'
 import Experience from 'core/Experience.js'
 import { isTouch } from 'core/InteractionManager.js'
 import { convexHull } from 'core/Physics.js'
@@ -243,15 +246,22 @@ export default class Heart {
 
 	#createInteraction() {
 		this.experience.interactionManager.add(this.model)
-		this.model.addEventListener('click', () => this.#tap())
+		this.model.addEventListener('click', ({ point }) => this.#tap(point))
 		this.model.addEventListener('mouseenter', () => this.armed && toggleHoverCursor(true))
 		this.model.addEventListener('mouseleave', () => toggleHoverCursor(false))
 	}
 
-	#tap() {
+	#tap(point) {
 		play('heartbeat', { volume: 0.3 + this.#taps * 0.1, rate: 0.95 + this.#taps * 0.04 })
 		this.#sway.velocity += TAP_SWAY
+		const origin = point ? point.clone().setZ(point.z + 0.1) : this.#front()
+		this.experience.world.particles.burst(origin, bursts.tap(this.#taps + 1))
 		this.#onTap?.(++this.#taps)
+	}
+
+	#front() {
+		const box = new Box3().setFromObject(this.crystal)
+		return box.getCenter(new Vector3()).setZ(box.max.z)
 	}
 
 	followPointer() {
@@ -308,6 +318,7 @@ export default class Heart {
 
 	#shatter() {
 		play('shatter')
+		this.experience.world.particles.burst(this.#front(), bursts.shatter)
 		const { scene } = this.experience
 		scene.attach(this.crystal)
 		scene.attach(this.wreath)
