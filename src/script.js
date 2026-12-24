@@ -61,7 +61,7 @@ async function main() {
 			track('open')
 		},
 	})
-	text.swap('Shatter the Heart to uncover a Mystery..', ['shatter'])
+	text.swap('Shatter the heart to uncover a mystery...', ['shatter'])
 	gsap.delayedCall(2.1, showShatterHint)
 	await heart.breakOnTaps((taps) => {
 		setShatterProgress(taps)
@@ -73,14 +73,14 @@ async function main() {
 	showLetterText()
 	chime(880)
 	chime(1318.5, { delay: 0.12, volume: 0.06 })
-	await ask('Write a message !', {
+	await ask('Write a message!', {
 		onClick: () => {
 			editMessage()
 			track('write')
 		},
 	})
 	setCaret('message')
-	await ask('Sign !', {
+	await ask('Sign!', {
 		delay: 1,
 		onClick: () => {
 			editAuthor()
@@ -97,7 +97,7 @@ async function main() {
 	})
 	setCaret(null)
 
-	text.swap('Now, send it to your... crush !', ['crush'], 0.8)
+	text.swap('Now, send it to your... crush!', ['crush'], 0.8)
 	const link = letterUrl()
 	await paper.fold()
 	const url = await link
